@@ -195,10 +195,13 @@ async function runSearch() {
   }
 
   const brief = {
-    // The Edge Function validates `need`; keep `requirements` as a
-    // compatibility alias for earlier versions of the IR AI backend.
-    need: requirements,
-    requirements,
+  need: requirements,
+  requirements,
+  query: requirements,
+  description: requirements,
+  prompt: requirements,
+  input: requirements,
+  text: requirements, 
     category: byId("category")?.value || "any",
     max_budget: byId("budget")?.value || null,
     stores: byId("stores")?.value || "all",
@@ -231,7 +234,7 @@ async function runSearch() {
           "apikey": SUPABASE_ANON_KEY,
           "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
         },
-        body: JSON.stringify(brief)
+        body: JSON.stringify({ brief })
       }
     );
 
