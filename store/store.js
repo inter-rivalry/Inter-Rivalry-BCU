@@ -3,8 +3,8 @@
  * GitHub Pages cannot execute TypeScript directly; this JavaScript file
  * is the one to use in store/index.html.
  */
-const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://qfkxvflyzucvkeyucbzn.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Se88Rw_onDUYfnMHxogs2g_q6WGY_3T";
 const FUNCTION_NAME = "ir-ai";
 
 const byId = (id) => document.getElementById(id);
