@@ -1,0 +1,34 @@
+IR AI — GROK CONNECTION (PHASE 1)
+
+FILES
+- store/index.html: updated IR AI page, loads Supabase JS and store.js.
+- store/store.js: sends the signed-in user's shopping brief to the secure Edge Function and displays Grok's analysis.
+- supabase/functions/ir-ai/index.ts: secure server-side xAI Responses API integration.
+
+IMPORTANT
+- Do not put XAI_API_KEY in any HTML, JavaScript, GitHub file, or screenshot.
+- The Supabase publishable key in store.js is intended for browser use. It is not the Grok key.
+- This phase connects Grok to analyse shopping requirements only. It does NOT yet search Amazon, Flipkart, Myntra, Meesho, or any product catalogue. No products/prices/images are fabricated.
+- The function expects Supabase JWT verification to remain enabled. Do not deploy with --no-verify-jwt.
+
+DEPLOY STEPS
+1. Back up your current store folder and the existing Supabase functions folder.
+2. In your repository, replace store/index.html and store/store.js with the supplied files.
+3. Add supabase/functions/ir-ai/index.ts at exactly that path.
+4. In Supabase Dashboard > Edge Functions > Secrets, confirm XAI_API_KEY exists. Never share its value.
+5. Deploy the function named ir-ai using the Supabase Dashboard function editor, or from the repository root with the Supabase CLI:
+   supabase functions deploy ir-ai
+6. Keep JWT verification enabled (the default). Do not add --no-verify-jwt.
+7. Open the main INTER RIVALRY site and sign in. Then open IR AI in the same browser, refresh, enter a shopping brief, and press ANALYSE MY NEEDS.
+
+EXPECTED RESULT
+A Grok analysis card should show a summary, suggested search phrase, category, budget guidance, key requirements, and comparison priorities.
+
+IF IT FAILS
+- 401 / sign-in message: sign in on the main INTER RIVALRY site, then refresh IR AI.
+- Missing XAI_API_KEY: add the secret in Supabase Edge Function Secrets and retry.
+- Function not found: check that the deployed function name is exactly ir-ai.
+- xAI error: check the Supabase Edge Function Logs. Never log or reveal the secret value.
+
+NEXT PHASE
+Connect an approved product catalogue or retailer/affiliate feed. Grok must rank real records; it must never invent stock, prices, reviews, product images, or BUY NOW URLs.
