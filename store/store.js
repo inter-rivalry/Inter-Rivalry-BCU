@@ -6,7 +6,7 @@
   "use strict";
 
   const SUPABASE_URL = "https://qfkxvflyzucvkeyucbzn.supabase.co";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Se88Rw_onDUYfnMHxogs2g_q6WGY3_";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Se88Rw_onDUYfnMHxogs2g_q6WGY_3T";
   const FUNCTION_NAME = "ir-ai";
   const OPENVERSE_API = "https://api.openverse.org/v1/images/";
 
