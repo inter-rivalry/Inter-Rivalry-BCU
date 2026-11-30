@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03050a">
+  <meta name="description" content="IR AI — intelligent product discovery from INTER RIVALRY.">
+  <title>IR AI Store | INTER RIVALRY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#03050a;--panel:rgba(8,14,26,.94);--panel2:#0a1122;--blue:#00aaff;--red:#ff294f;--gold:#ffc857;--text:#f4f7ff;--muted:#a9b5ca;--line:rgba(135,174,225,.17)}
+    *{box-sizing:border-box}.hidden{display:none!important}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,rgba(0,170,255,.13),transparent 35%),radial-gradient(ellipse at 90% 15%,rgba(255,41,79,.09),transparent 32%),var(--bg);color:var(--text);font-family:Rajdhani,Arial,sans-serif}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(0,170,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(0,170,255,.08) 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,black,transparent 85%)}
+    a{color:inherit}.topbar{height:70px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,5vw,70px);border-bottom:1px solid var(--line);background:rgba(3,5,10,.78);backdrop-filter:blur(14px);position:relative;z-index:2}
+    .brand{display:flex;align-items:center;gap:11px;text-decoration:none;font:700 17px Orbitron,sans-serif;letter-spacing:1px}.brand-mark{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--blue);color:var(--blue);clip-path:polygon(12% 0,100% 0,100% 78%,88% 100%,0 100%,0 22%);text-shadow:0 0 14px var(--blue)}.brand b{color:var(--blue)}
+    .back-link{color:var(--muted);text-decoration:none;font-weight:700;letter-spacing:1px}.back-link:hover{color:var(--blue)}
+    .page-shell{width:min(1120px,calc(100% - 32px));margin:auto;position:relative;z-index:1}
+    .hero{padding:66px 0 34px}.eyebrow{color:var(--blue);font:700 10px Orbitron,sans-serif;letter-spacing:2px;text-transform:uppercase}.hero h1{font:800 clamp(34px,6vw,66px)/1.05 Orbitron,sans-serif;letter-spacing:-2px;margin:17px 0}.hero h1 span{color:var(--blue);text-shadow:0 0 24px rgba(0,170,255,.3)}.hero p{max-width:690px;color:var(--muted);font-size:19px;line-height:1.5;margin:0}
+    .trust-row{display:flex;gap:10px 24px;flex-wrap:wrap;margin-top:25px;color:#c5d3e8;font:600 10px Orbitron,sans-serif;letter-spacing:1px}.trust-row span{padding:9px 12px;border:1px solid var(--line);background:rgba(8,14,26,.55)}
+    .search-panel{padding:clamp(20px,4vw,34px);border:1px solid rgba(0,170,255,.28);background:linear-gradient(145deg,rgba(10,17,34,.97),rgba(5,9,18,.96));box-shadow:0 18px 70px rgba(0,0,0,.32),inset 0 0 35px rgba(0,170,255,.035);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+    .panel-heading,.results-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}.panel-heading h2,.results-heading h2{font:700 clamp(20px,3vw,27px) Orbitron,sans-serif;margin:8px 0 0}.ai-chip{padding:8px 12px;border:1px solid rgba(0,170,255,.5);color:var(--blue);font:700 11px Orbitron,sans-serif;letter-spacing:1px}
+    label{display:block;color:#dce7f7;font-size:16px;font-weight:700;margin:0 0 8px}.search-panel textarea,.search-panel input,.search-panel select{width:100%;border:1px solid rgba(137,169,210,.24);border-radius:8px;background:#050a13;color:var(--text);padding:14px 15px;outline:none;font:600 16px Rajdhani,sans-serif}.search-panel textarea{resize:vertical;min-height:112px}.search-panel textarea:focus,.search-panel input:focus,.search-panel select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,170,255,.1)}.search-panel select option{background:#08101d}
+    .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;margin-top:18px}.search-button{width:100%;margin-top:22px;padding:16px;border:0;border-radius:7px;background:linear-gradient(100deg,#007fc5,#00aaff 55%,#0878b6);color:white;font:800 13px Orbitron,sans-serif;letter-spacing:1.4px;box-shadow:0 8px 26px rgba(0,170,255,.2);transition:.2s}.search-button:hover{filter:brightness(1.12);transform:translateY(-1px)}.search-button:disabled{opacity:.55;cursor:wait;transform:none}.privacy-note,.status{color:var(--muted);font-size:14px;line-height:1.5}.privacy-note{margin:13px 0 0}.status{padding:12px 14px;border-left:2px solid var(--blue);background:rgba(0,170,255,.055);margin-top:15px;min-height:44px}.status.error{border-color:var(--red);background:rgba(255,41,79,.06);color:#ffc1cc}
+    .results-section{padding:48px 0 70px}.results-heading{margin-bottom:20px}.count{color:var(--gold);font:700 11px Orbitron,sans-serif;letter-spacing:1px;white-space:nowrap}.analysis-box{padding:15px 17px;border:1px solid rgba(255,200,87,.22);background:rgba(255,200,87,.045);color:#e7d9b8;line-height:1.55;margin-bottom:20px;border-radius:8px}.product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    .product-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:linear-gradient(155deg,rgba(12,21,39,.98),rgba(5,9,17,.98));transition:.22s;display:flex;flex-direction:column}.product-card:hover{transform:translateY(-4px);border-color:rgba(0,170,255,.5);box-shadow:0 14px 36px rgba(0,0,0,.3)}.product-media{height:210px;background:radial-gradient(circle at 50% 40%,rgba(0,170,255,.12),transparent 65%),#070d18;display:grid;place-items:center;border-bottom:1px solid var(--line);overflow:hidden}.product-media img{width:100%;height:100%;object-fit:contain;padding:12px}.image-fallback{font:800 35px Orbitron,sans-serif;color:rgba(0,170,255,.42);letter-spacing:3px;text-shadow:0 0 25px rgba(0,170,255,.22)}.product-content{padding:17px;display:flex;flex-direction:column;flex:1}.product-category{font:700 9px Orbitron,sans-serif;letter-spacing:1.5px;color:var(--blue);text-transform:uppercase}.product-title{font:700 17px/1.3 Rajdhani,sans-serif;margin:9px 0 7px}.product-brand{color:#9caec7;font-size:13px}.product-description{color:var(--muted);font-size:14px;line-height:1.45;margin:12px 0}.match-reason{font-size:13px;color:#c8d6e8;line-height:1.45;border-left:2px solid var(--gold);padding-left:10px;margin:0 0 14px}.product-bottom{margin-top:auto}.price{font:800 22px Orbitron,sans-serif;color:var(--gold);margin:12px 0}.price-note{font:600 10px Rajdhani,sans-serif;color:#94a4ba;margin-top:4px}.product-action{display:block;text-align:center;text-decoration:none;padding:12px;border-radius:6px;background:rgba(0,170,255,.12);border:1px solid rgba(0,170,255,.5);color:#bceaff;font:700 11px Orbitron,sans-serif;letter-spacing:1px}.product-action:hover{background:var(--blue);color:#00111b}.product-action.disabled{opacity:.55;cursor:not-allowed;border-color:var(--line);background:rgba(255,255,255,.035);color:var(--muted)}.product-detail{font-size:13px;color:#9fdcff;margin:0 0 12px}.image-credit{font-size:11px;line-height:1.45;color:#8192aa;margin:10px 0 0;overflow-wrap:anywhere}.image-credit a{color:#9fdcff}
+    .empty-state{padding:38px 20px;text-align:center;border:1px dashed rgba(137,169,210,.25);border-radius:12px;background:rgba(8,14,26,.48)}.empty-icon{font-size:35px;color:var(--blue)}.empty-state h3{font:700 17px Orbitron,sans-serif;margin:13px 0 8px}.empty-state p{max-width:620px;margin:auto;color:var(--muted);line-height:1.55}.footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px 0 30px;border-top:1px solid var(--line);color:#718098;font:700 9px Orbitron,sans-serif;letter-spacing:1.3px}
+    @media(max-width:800px){.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding-top:48px}}
+    @media(max-width:540px){.topbar{height:60px;padding:0 15px}.back-link{font-size:12px}.page-shell{width:min(100% - 24px,1120px)}.hero h1{letter-spacing:-1px}.trust-row{gap:7px}.trust-row span{font-size:8px;padding:8px}.form-grid,.product-grid{grid-template-columns:1fr}.product-media{height:230px}.results-heading{align-items:flex-end}.footer{font-size:8px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../index.html" aria-label="Return to INTER RIVALRY"><span class="brand-mark">IR</span><span>IR <b>AI</b></span></a>
+    <a class="back-link" href="../index.html">← INTER RIVALRY</a>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero">
+      <div class="eyebrow">INTER RIVALRY PRESENTS · AI SHOPPING</div>
+      <h1>Find what fits <span>your world.</span></h1>
+      <p>Describe what you need—even if you are unsure about the colour, style or type. IR AI will help you decide and show visual inspiration.</p>
+      <div class="trust-row"><span>✦ AI-ASSISTED DISCOVERY</span><span>◎ SMART STYLE & COLOUR ADVICE</span><span>↗ YOU CHOOSE WHAT TO BUY</span></div>
+    </section>
+
+    <section class="search-panel" aria-labelledby="searchTitle">
+      <div class="panel-heading">
+        <div><div class="eyebrow">YOUR SHOPPING BRIEF</div><h2 id="searchTitle">What would you like help choosing?</h2></div>
+        <span class="ai-chip">IR AI</span>
+      </div>
+      <label for="needInput">Describe what you need (you can be unsure)</label>
+      <textarea id="needInput" rows="4" maxlength="1200" placeholder="Example: I need an outfit for a college event. I am unsure about the colour. Suggest something stylish within ₹2,000..."></textarea>
+      <div class="form-grid">
+        <div><label for="category">Category</label><select id="category"><option value="any">Any category</option><option>Fashion</option><option>Footwear</option><option>Electronics</option><option>Accessories</option><option>Home &amp; Living</option><option>Beauty</option><option>Sports &amp; Fitness</option><option>Books</option><option>Other</option></select></div>
+        <div><label for="budget">Maximum budget (₹)</label><input id="budget" type="number" min="0" max="10000000" step="1" inputmode="numeric" placeholder="e.g. 2500"></div>
+        <div><label for="priority">What matters most?</label><select id="priority"><option value="balanced">Best overall match</option><option value="price">Lowest price</option><option value="quality">Quality &amp; durability</option><option value="reviews">Customer ratings</option><option value="features">Features</option></select></div>
+      </div>
+      <button class="search-button" id="searchButton" type="button">✦ &nbsp; FIND MY IDEAS &nbsp; ↗</button>
+      <p class="privacy-note">Images are visual inspiration, not verified product listings. IR AI does not claim live prices, stock or seller links.</p>
+      <div class="status" id="status" role="status" aria-live="polite">IR AI is ready. Describe what you want to find.</div>
+    </section>
+
+    <section class="results-section" aria-labelledby="resultsTitle">
+      <div class="results-heading">
+        <div><div class="eyebrow">CURATED FOR YOUR REQUIREMENTS</div><h2 id="resultsTitle">Your ideas & visual inspiration</h2></div>
+        <span class="count" id="count">0 PRODUCTS</span>
+      </div>
+      <div id="analysisBox" class="analysis-box hidden"></div>
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">✧</div>
+        <h3>Your next great find starts here.</h3>
+        <p>Describe what you need above. IR AI can suggest colours, styles and product ideas, then find openly licensed images to help you visualise them.</p>
+      </div>
+      <div class="product-grid" id="productResults" aria-live="polite"></div>
+    </section>
+    <footer class="footer"><span>IR AI</span><span>POWERED BY INTER RIVALRY</span><span>SHOP SMART. CHOOSE YOURS.</span></footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./store.js" defer></script>
+</body>
+</html>
