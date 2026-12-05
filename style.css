@@ -243,13 +243,13 @@ p, span, label, small, li,
   clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px) !important;
 }
 
-/* 4. Ensure text inside that dark location box is bright white */
+/* 4. Ensure text inside that dark location box is bright black */
 [style*="background: #000"] *, [style*="background:#000"] *,
 [style*="background: #000000"] *, [style*="background:#000000"] *,
 [style*="background: black"] *, [style*="background:black"] *,
 [style*="background: rgb(255, 255, 255)"] *, [style*="background:rgb(255,255,255)"] * {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
 }
 
 /* 5. Double-Protect the Gradient Titles from the blanket white rule above */
