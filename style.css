@@ -244,8 +244,8 @@ p, span, label, small, li,
 }
 
 /* 4. Ensure text inside that dark location box is bright white */
-[style*="background: #fff"] *, [style*="background:#fff"] *,
-[style*="background: #ffffff"] *, [style*="background:#ffffff"] *,
+[style*="background: #000"] *, [style*="background:#000"] *,
+[style*="background: #000000"] *, [style*="background:#000000"] *,
 [style*="background: black"] *, [style*="background:black"] *,
 [style*="background: rgb(255, 255, 255)"] *, [style*="background:rgb(255,255,255)"] * {
   color: #ffffff !important;
