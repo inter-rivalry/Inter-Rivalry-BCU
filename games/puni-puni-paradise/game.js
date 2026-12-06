@@ -13,7 +13,7 @@ let hasSword = false;
 let hasWalls = 0;
 let placedWalls = []; 
 let enemies = [];     
-let hut = null; // Starts null until crafted
+let hut = null; 
 
 const characters = [
   {id:'zen',  name:'ZEN',  price:0,  color:'#2688e8'},
@@ -41,7 +41,8 @@ world[14][15]={kind:'empty',covered:false,terrain:'grass'};
 
 function resize(){
   dpr=Math.min(devicePixelRatio||1,2);
-  W=canvas.clientWidth; H=canvas.clientHeight;
+  W=window.innerWidth; 
+  H=window.innerHeight;
   canvas.width=W*dpr; canvas.height=H*dpr;
   ctx.setTransform(dpr,0,0,dpr,0,0);
 }
@@ -132,11 +133,9 @@ function drawObject(p,kind,x,y){
   ctx.restore();
 }
 
-// --- DRAW WALLS & HUT ---
 function drawStructures(){
   placedWalls.forEach(w => {
-    let p = screen(w.x, w.y);
-    let height = 35;
+    let p = screen(w.x, w.y); let height = 35;
     ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 30, 15, 0, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#7f8c8d'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.rect(p.x - 25, p.y - height, 50, height); ctx.fill(); ctx.stroke();
@@ -155,9 +154,8 @@ function drawStructures(){
   }
 }
 
-// --- ENEMIES & COMBAT ---
 function spawnEnemy() {
-  if (!started || !hut) return; // Don't spawn if hut isn't built yet!
+  if (!started || !hut) return;
   const angle = Math.random() * Math.PI * 2;
   let sx = Math.round(player.x + Math.cos(angle) * 12);
   let sy = Math.round(player.y + Math.sin(angle) * 12);
@@ -172,12 +170,13 @@ function updateEnemies() {
     if (e.x !== e.targetX) e.x += Math.sign(e.targetX - e.x);
     else if (e.y !== e.targetY) e.y += Math.sign(e.targetY - e.y);
 
-    if (e.x === hut.x && e.y === hut.y) {
+    if (hut && e.x === hut.x && e.y === hut.y) {
       inventory.health -= 10; toast('💥 The slime hit the cottage!'); enemies.splice(index, 1); updateUI();
       if (inventory.health <= 0) { inventory.health = 0; toast('💀 Game Over!'); started = false; $('main-menu').style.display='flex'; setTimeout(()=>window.location.reload(), 2000); }
       return;
     }
     if (e.x === player.x && e.y === player.y) { inventory.health -= 5; toast('💥 A slime bit you!'); enemies.splice(index, 1); updateUI(); return; }
+    
     const wallIndex = placedWalls.findIndex(w => w.x === e.x && w.y === e.y);
     if (wallIndex !== -1) { placedWalls.splice(wallIndex, 1); toast('🧱 A wall was destroyed!'); enemies.splice(index, 1); return; }
   });
@@ -196,7 +195,6 @@ function drawEnemies() {
   });
 }
 
-// --- PLAYER ---
 function drawCharacter(){
   const style = characters.find(c => c.id === activeCharacter) || characters[0];
   if (player.walkProgress < 1) { player.walkProgress += 0.08; if (player.walkProgress >= 1) { player.walkProgress = 1; player.x = player.targetX; player.y = player.targetY; player.moving = false; } }
@@ -236,10 +234,7 @@ function draw(){
     }
   }
   
-  drawStructures();
-  drawEnemies();
-  drawCharacter();
-  
+  drawStructures(); drawEnemies(); drawCharacter();
   ctx.restore();
   frame++;requestAnimationFrame(draw);
 }
@@ -305,16 +300,16 @@ function move(dx,dy){
 
 // --- MENU LOGIC ---
 $('btn-start').onclick=()=>{
-  $('main-menu').classList.add('fade-out');
+  $('main-menu').style.display = 'none';
+  $('main-menu').style.pointerEvents = 'none';
   document.querySelectorAll('.game-ui').forEach(el => el.classList.remove('hidden'));
   setTimeout(() => {
-    $('main-menu').style.display='none';
-    $('main-menu').style.pointerEvents='none';
+    resize(); 
     started=true;
-    resize(); // <--- THIS FIXES THE BLANK SKY
     toast('Welcome! Gather wood and stone!');
-  }, 800);
+  }, 50);
 };
+
 $('btn-shop').onclick=()=>{ renderShop(); $('shop').classList.add('open'); };
 $('btn-craft').onclick=()=>{ updateUI(); $('crafting').classList.add('open'); };
 $('btn-char').onclick=()=>{ renderRoster(); $('characters').classList.add('open'); };
