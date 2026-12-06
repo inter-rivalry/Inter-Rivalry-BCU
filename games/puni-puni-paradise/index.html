@@ -17,6 +17,7 @@
         <span>🪵 <b id="wood">0</b></span>
         <span>🪨 <b id="stone">0</b></span>
         <span>💎 <b id="crystal">0</b></span>
+        <span>🍎 <b id="fruit">0</b></span>
       </div>
       <div class="top-actions">
         <button id="btn-shop" class="ui-btn">✨ Shop</button>
@@ -33,7 +34,6 @@
       
       <div class="action-buttons">
         <button id="btn-craft" class="ui-btn">🔨 Craft</button>
-        <button id="btn-attack" class="ui-btn action-btn" style="display:none;">⚔️ Attack</button>
       </div>
     </div>
 
@@ -48,10 +48,22 @@
       <div class="panel-header"><h2>🔨 Crafting Bench</h2><button class="close-panel" onclick="document.getElementById('panel-craft').classList.remove('open')">✕</button></div>
       <div class="crafting-list">
         <div class="craft-item">
-          <div style="font-size:40px;">🗡️</div>
-          <b>Wooden Sword</b>
+          <div style="font-size:40px;">🪄</div>
+          <b>Magic Staff</b>
           <small>10 🪵</small>
-          <button id="craft-sword" class="craft-btn">Craft</button>
+          <button id="craft-staff" class="craft-btn">Craft</button>
+        </div>
+        <div class="craft-item">
+          <div style="font-size:40px;">🏡</div>
+          <b>Cottage</b>
+          <small>20 🪵 · 8 🪨</small>
+          <button id="craft-cottage" class="craft-btn">Craft</button>
+        </div>
+        <div class="craft-item">
+          <div style="font-size:40px;">🧰</div>
+          <b>Chest</b>
+          <small>15 🪵 · 5 🪨</small>
+          <button id="craft-chest" class="craft-btn">Craft</button>
         </div>
         <div class="craft-item">
           <div style="font-size:40px;">🧱</div>
