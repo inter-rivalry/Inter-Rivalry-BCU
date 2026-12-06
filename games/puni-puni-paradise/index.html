@@ -3,7 +3,6 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#8edc75">
   <title>Puni Puni Paradise</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,106 +11,58 @@
     <canvas id="game"></canvas>
     
     <!-- Top UI -->
-    <div class="top-ui game-ui hidden">
-      <div class="brand"><span class="brand-mark">✿</span><div><b>PUNI PUNI</b><small>MAGICAL ISLAND</small></div></div>
+    <div class="top-ui">
       <div class="inventory">
         <span>❤️ <b id="health">100</b></span>
         <span>🪵 <b id="wood">0</b></span>
         <span>🪨 <b id="stone">0</b></span>
         <span>💎 <b id="crystal">0</b></span>
       </div>
-      <button id="menu-open" class="round-btn" style="background:#ffb8d2;color:#fff;border-color:#fff;font-weight:900;font-size:14px;width:auto;border-radius:18px;padding:0 12px;">☰ MENU</button>
+      <div class="top-actions">
+        <button id="btn-shop" class="ui-btn">✨ Shop</button>
+        <button id="btn-dungeon" class="ui-btn" style="background:#ff9cce;">⚔️ Dungeon</button>
+      </div>
     </div>
 
     <!-- Bottom UI -->
-    <div class="bottom-ui game-ui hidden">
-      <div class="hint" id="hint">Tap a glass dome nearby to pop it!</div>
+    <div class="bottom-ui">
+      <div class="touch-pad">
+        <button data-dir="up">▲</button>
+        <div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
+      </div>
       
-      <!-- Action Buttons -->
-      <button id="btn-wall" class="build-btn action-btn" style="display:none;" disabled>🧱 Place Wall <small>5 🪨</small></button>
-      <button id="btn-sword" class="build-btn action-btn" style="display:none;" disabled>🗡️ Attack</button>
-      
-      <button id="craft-open" class="build-btn" style="background:#e6f0ff; color:#4d6d96;">🔨 Craft</button>
+      <div class="action-buttons">
+        <button id="btn-craft" class="ui-btn">🔨 Craft</button>
+        <button id="btn-attack" class="ui-btn action-btn" style="display:none;">⚔️ Attack</button>
+      </div>
     </div>
 
-    <!-- Mobile Touch Pad -->
-    <div class="touch-pad game-ui hidden">
-      <button data-dir="up">▲</button>
-      <div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
+    <!-- Slide-up Panels -->
+    <div id="panel-shop" class="slide-panel">
+      <div class="panel-header"><h2>✨ Character Shop</h2><button class="close-panel" onclick="document.getElementById('panel-shop').classList.remove('open')">✕</button></div>
+      <div id="shop-list" class="character-list"></div>
+      <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
+    </div>
+
+    <div id="panel-craft" class="slide-panel">
+      <div class="panel-header"><h2>🔨 Crafting Bench</h2><button class="close-panel" onclick="document.getElementById('panel-craft').classList.remove('open')">✕</button></div>
+      <div class="crafting-list">
+        <div class="craft-item">
+          <div style="font-size:40px;">🗡️</div>
+          <b>Wooden Sword</b>
+          <small>10 🪵</small>
+          <button id="craft-sword" class="craft-btn">Craft</button>
+        </div>
+        <div class="craft-item">
+          <div style="font-size:40px;">🧱</div>
+          <b>Stone Wall</b>
+          <small>5 🪨</small>
+          <button id="craft-wall" class="craft-btn">Craft</button>
+        </div>
+      </div>
     </div>
 
     <div id="toast" class="toast"></div>
-    
-    <!-- SHOP OVERLAY -->
-    <div id="shop" class="shop-overlay">
-      <div class="shop-card">
-        <button class="shop-close" onclick="document.getElementById('shop').classList.remove('open')">✕</button>
-        <h2>✨ Character Shop</h2>
-        <p>Find diamonds under the domes to unlock new companions.</p>
-        <div id="shop-list" class="character-list"></div>
-        <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
-      </div>
-    </div>
-
-    <!-- CHARACTERS OVERLAY -->
-    <div id="characters" class="shop-overlay">
-      <div class="shop-card">
-        <button class="shop-close" onclick="document.getElementById('characters').classList.remove('open')">✕</button>
-        <h2>👤 My Heroes</h2>
-        <p>Select which character to play as on the island.</p>
-        <div id="character-roster" class="character-list"></div>
-      </div>
-    </div>
-
-    <!-- CRAFTING OVERLAY -->
-    <div id="crafting" class="shop-overlay">
-      <div class="shop-card">
-        <button class="shop-close" onclick="document.getElementById('crafting').classList.remove('open')">✕</button>
-        <h2>🔨 Crafting Bench</h2>
-        <p>Turn your raw resources into useful items!</p>
-        <div class="crafting-list">
-          <div class="craft-item">
-            <div style="font-size:40px;">🏡</div>
-            <b>Cottage</b>
-            <small>20 🪵 · 8 🪨</small>
-            <button id="craft-cottage" class="craft-btn" disabled>Build</button>
-          </div>
-          <div class="craft-item">
-            <div style="font-size:40px;">🗡️</div>
-            <b>Wooden Sword</b>
-            <small>10 🪵</small>
-            <button id="craft-sword" class="craft-btn">Craft</button>
-          </div>
-          <div class="craft-item">
-            <div style="font-size:40px;">🧱</div>
-            <b>Stone Wall</b>
-            <small>5 🪨</small>
-            <button id="craft-wall" class="craft-btn">Craft</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- MAIN MENU -->
-    <div id="main-menu" class="start-screen">
-      <div class="clouds"></div>
-      <div class="start-content">
-        <div class="game-logo">
-          <h1>Puni Puni<br><em>Paradise</em></h1>
-        </div>
-        <p class="tagline">A magical island is waiting for you.</p>
-        
-        <div class="menu-buttons">
-          <button id="btn-start" class="menu-btn primary"><span class="play-icon">▶</span> Start Game</button>
-          <div class="menu-row">
-            <button id="btn-shop" class="menu-btn">✨ Shop</button>
-            <button id="btn-craft" class="menu-btn">🔨 Craft</button>
-            <button id="btn-char" class="menu-btn">👤 Heroes</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
   </main>
   <script src="game.js"></script>
 </body>
