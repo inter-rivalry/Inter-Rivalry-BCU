@@ -10,6 +10,9 @@
   <main id="game-shell">
     <canvas id="game"></canvas>
     
+    <!-- Day/Night Indicator -->
+    <div id="sky-indicator" style="position:absolute; top:70px; right:20px; font-size:30px; z-index:4; transition: opacity 0.5s;">☀️</div>
+
     <!-- Top UI -->
     <div class="top-ui">
       <div class="inventory">
@@ -33,6 +36,7 @@
       </div>
       
       <div class="action-buttons">
+        <button id="btn-shield" class="ui-btn" style="display:none; background:#a8e6cf;">🛡️</button>
         <button id="btn-craft" class="ui-btn">🔨 Craft</button>
       </div>
     </div>
@@ -54,6 +58,18 @@
           <button id="craft-staff" class="craft-btn">Craft</button>
         </div>
         <div class="craft-item">
+          <div style="font-size:40px;">🗡️</div>
+          <b>Wooden Sword</b>
+          <small>10 🪵 · 5 🪨</small>
+          <button id="craft-sword" class="craft-btn">Craft</button>
+        </div>
+        <div class="craft-item">
+          <div style="font-size:40px;">🛡️</div>
+          <b>Wooden Shield</b>
+          <small>10 🪵 · 5 🪨</small>
+          <button id="craft-shield" class="craft-btn">Craft</button>
+        </div>
+        <div class="craft-item">
           <div style="font-size:40px;">🏡</div>
           <b>Cottage</b>
           <small>20 🪵 · 8 🪨</small>
@@ -72,6 +88,13 @@
           <button id="craft-wall" class="craft-btn">Craft</button>
         </div>
       </div>
+    </div>
+
+    <!-- Sleep Overlay -->
+    <div id="sleep-overlay" style="display:none; position:absolute; inset:0; z-index:100; background:#0a1128; color:#fff; flex-direction:column; justify-content:center; align-items:center; text-align:center;">
+      <h1 style="font-size:60px; margin-bottom:10px;">🌙</h1>
+      <h2>Zzz...</h2>
+      <p>The island is resting...</p>
     </div>
 
     <div id="toast" class="toast"></div>
