@@ -1,0 +1,41 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#080817">
+  <title>Pop World</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game">
+    <header class="top">
+      <div>
+        <small>YOUR LITTLE UNIVERSE</small>
+        <h1>POP WORLD</h1>
+      </div>
+      <button id="soundBtn">🔊</button>
+    </header>
+
+    <section class="stats">
+      <div> SCORE <strong id="score">0</strong></div>
+      <div> COMBO <strong id="combo">x0</strong></div>
+    </section>
+
+    <section class="character">
+      <div class="pet" id="pet">🐻</div>
+      <p id="message">Hey! Let's pop something!</p>
+    </section>
+
+    <section class="board" id="board" aria-label="Bubble popping game"></section>
+
+    <footer>
+      <button id="restart">↻ RESTART GAME</button>
+      <p>Tap the bubbles. Enjoy every pop!</p>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
