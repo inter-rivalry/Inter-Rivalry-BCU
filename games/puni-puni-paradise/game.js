@@ -427,7 +427,10 @@ $('btn-craft').onclick  = () => { updateUI(); $('crafting').classList.add('open'
 $('btn-char').onclick   = () => { renderRoster(); $('characters').classList.add('open'); };
 $('menu-open').onclick  = () => { $('main-menu').style.display = 'flex'; $('main-menu').classList.remove('fade-out'); started = false; resize(); };
 $('craft-open').onclick = () => { updateUI(); $('crafting').classList.add('open'); };
-$('shop-open').onclick  = () => { renderShop(); $('shop').classList.add('open'); };
+const shopOpenButton = $('shop-open');
+if (shopOpenButton) {
+  shopOpenButton.onclick = () => { renderShop(); $('shop').classList.add('open'); };
+}
 
 $('craft-cottage').onclick = () => { if (inventory.wood >= 20 && inventory.stone >= 8 && !hut) { inventory.wood -= 20; inventory.stone -= 8; hut = { x: player.x, y: player.y }; toast('🏡 Cottage placed!'); updateUI(); $('crafting').classList.remove('open'); } };
 $('craft-sword').onclick   = () => { if (inventory.wood >= 10 && !hasSword) { inventory.wood -= 10; hasSword = true; toast('🗡️ Sword crafted!'); updateUI(); $('crafting').classList.remove('open'); } };
