@@ -7,13 +7,13 @@ const tileW=180,tileH=96,cols=28,rows=28;
 let audioCtx = null;
 let screenShake = 0; 
 
-// --- GAME STATE (NEW) ---
+// --- GAME STATE ---
 let inventory = {wood:0, stone:0, crystal:0, health:100};
 let hasSword = false;
 let hasWalls = 0;
-let placedWalls = []; // Array of {x, y}
-let enemies = [];     // Array of {x, y, hp, targetX, targetY}
-let hut = {x: 14, y: 14}; // Hut is now a static target for enemies
+let placedWalls = []; 
+let enemies = [];     
+let hut = null; // Starts null until crafted
 
 const characters = [
   {id:'zen',  name:'ZEN',  price:0,  color:'#2688e8'},
@@ -39,14 +39,19 @@ for(let yy=0;yy<rows;yy++) for(let xx=0;xx<cols;xx++) world[yy][xx].terrain=terr
 world[14][14]={kind:'empty',covered:false,terrain:'grass'};
 world[14][15]={kind:'empty',covered:false,terrain:'grass'};
 
-function resize(){dpr=Math.min(devicePixelRatio||1,2);W=canvas.clientWidth;H=canvas.clientHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
-addEventListener('resize',resize);resize();
+function resize(){
+  dpr=Math.min(devicePixelRatio||1,2);
+  W=canvas.clientWidth; H=canvas.clientHeight;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',resize);
+resize();
 
 function iso(x,y){return {x:(x-y)*tileW/2,y:(x+y)*tileH/2}}
 function screen(x,y){let p=iso(x-player.x,y-player.y);return {x:W/2+p.x,y:H*.53+p.y}}
 function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}}
 
-// --- MAP TILES ---
 function tile(x,y){
  let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
  const gap=3;
@@ -77,39 +82,6 @@ function tile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- DRAW WALLS & HUT ---
-function drawStructures(){
-  // Draw Walls
-  placedWalls.forEach(w => {
-    let p = screen(w.x, w.y);
-    let height = 35;
-    // Wall shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, 30, 15, 0, 0, Math.PI*2); ctx.fill();
-    // Wall block
-    ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#7f8c8d'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.rect(p.x - 25, p.y - height, 50, height); ctx.fill(); ctx.stroke();
-    // Stone details
-    ctx.fillStyle = '#bdc3c7';
-    ctx.fillRect(p.x - 20, p.y - height + 5, 15, 10);
-    ctx.fillRect(p.x + 5, p.y - height + 5, 15, 10);
-    ctx.fillRect(p.x - 10, p.y - height + 20, 25, 10);
-  });
-
-  // Draw Hut
-  if(hut){
-    let p=screen(hut.x,hut.y);ctx.save();ctx.translate(p.x,p.y-34);
-    polygon([{x:-60,y:0},{x:0,y:34},{x:60,y:0},{x:0,y:-34}],'#9b744d','#62452f',3);
-    polygon([{x:-48,y:-4},{x:0,y:22},{x:0,y:-35},{x:-48,y:-61}],'#c58a55','#704a31',3);
-    polygon([{x:0,y:22},{x:48,y:-4},{x:48,y:-61},{x:0,y:-35}],'#a96d45','#704a31',3);
-    polygon([{x:-57,y:-60},{x:0,y:-98},{x:57,y:-60},{x:0,y:-25}],'#e54d4d','#b32d2d',3);
-    polygon([{x:-15,y:11},{x:0,y:19},{x:0,y:-26},{x:-15,y:-34}],'#654632','#3e2b25',2);
-    polygon([{x:15,y:-20},{x:34,y:-30},{x:34,y:-48},{x:15,y:-38}],'#ffd166','#e6b84d',2);
-    ctx.restore();
-  }
-}
-
-// --- BUBBLE & POP LOGIC ---
 function drawBubble(p, z){
   const hw = tileW/2 - 15, domeHeight = 52; 
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/520) : 0;
@@ -160,113 +132,78 @@ function drawObject(p,kind,x,y){
   ctx.restore();
 }
 
+// --- DRAW WALLS & HUT ---
+function drawStructures(){
+  placedWalls.forEach(w => {
+    let p = screen(w.x, w.y);
+    let height = 35;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 30, 15, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#7f8c8d'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.rect(p.x - 25, p.y - height, 50, height); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#bdc3c7'; ctx.fillRect(p.x - 20, p.y - height + 5, 15, 10); ctx.fillRect(p.x + 5, p.y - height + 5, 15, 10); ctx.fillRect(p.x - 10, p.y - height + 20, 25, 10);
+  });
+
+  if(hut){
+    let p=screen(hut.x,hut.y);ctx.save();ctx.translate(p.x,p.y-34);
+    polygon([{x:-60,y:0},{x:0,y:34},{x:60,y:0},{x:0,y:-34}],'#9b744d','#62452f',3);
+    polygon([{x:-48,y:-4},{x:0,y:22},{x:0,y:-35},{x:-48,y:-61}],'#c58a55','#704a31',3);
+    polygon([{x:0,y:22},{x:48,y:-4},{x:48,y:-61},{x:0,y:-35}],'#a96d45','#704a31',3);
+    polygon([{x:-57,y:-60},{x:0,y:-98},{x:57,y:-60},{x:0,y:-25}],'#e54d4d','#b32d2d',3);
+    polygon([{x:-15,y:11},{x:0,y:19},{x:0,y:-26},{x:-15,y:-34}],'#654632','#3e2b25',2);
+    polygon([{x:15,y:-20},{x:34,y:-30},{x:34,y:-48},{x:15,y:-38}],'#ffd166','#e6b84d',2);
+    ctx.restore();
+  }
+}
+
 // --- ENEMIES & COMBAT ---
 function spawnEnemy() {
-  if (!started) return;
-  // Spawn off-screen
+  if (!started || !hut) return; // Don't spawn if hut isn't built yet!
   const angle = Math.random() * Math.PI * 2;
-  const dist = 12;
-  let sx = Math.round(player.x + Math.cos(angle) * dist);
-  let sy = Math.round(player.y + Math.sin(angle) * dist);
-  // Clamp to map
-  sx = Math.max(0, Math.min(cols - 1, sx));
-  sy = Math.max(0, Math.min(rows - 1, sy));
-  
-  enemies.push({ x: sx, y: sy, hp: 2, targetX: hut.x, targetY: hut.y, id: Math.random() });
-  
-  // Spawn another one in 5 seconds
+  let sx = Math.round(player.x + Math.cos(angle) * 12);
+  let sy = Math.round(player.y + Math.sin(angle) * 12);
+  sx = Math.max(0, Math.min(cols - 1, sx)); sy = Math.max(0, Math.min(rows - 1, sy));
+  enemies.push({ x: sx, y: sy, hp: 2, targetX: hut.x, targetY: hut.y });
   setTimeout(spawnEnemy, 5000 + Math.random() * 5000);
 }
 
 function updateEnemies() {
   if (!started) return;
   enemies.forEach((e, index) => {
-    // Move towards hut
     if (e.x !== e.targetX) e.x += Math.sign(e.targetX - e.x);
     else if (e.y !== e.targetY) e.y += Math.sign(e.targetY - e.y);
 
-    // Check if hit hut
     if (e.x === hut.x && e.y === hut.y) {
-      inventory.health -= 10;
-      toast('💥 The slime hit the cottage!');
-      enemies.splice(index, 1);
-      updateUI();
-      if (inventory.health <= 0) {
-        inventory.health = 0;
-        toast('💀 Game Over!');
-        started = false;
-        $('main-menu').style.display='flex';
-        setTimeout(()=>window.location.reload(), 2000);
-      }
+      inventory.health -= 10; toast('💥 The slime hit the cottage!'); enemies.splice(index, 1); updateUI();
+      if (inventory.health <= 0) { inventory.health = 0; toast('💀 Game Over!'); started = false; $('main-menu').style.display='flex'; setTimeout(()=>window.location.reload(), 2000); }
       return;
     }
-
-    // Check if hit player (attack)
-    if (e.x === player.x && e.y === player.y) {
-      inventory.health -= 5;
-      toast('💥 A slime bit you!');
-      enemies.splice(index, 1);
-      updateUI();
-      return;
-    }
-
-    // Check if hit wall
+    if (e.x === player.x && e.y === player.y) { inventory.health -= 5; toast('💥 A slime bit you!'); enemies.splice(index, 1); updateUI(); return; }
     const wallIndex = placedWalls.findIndex(w => w.x === e.x && w.y === e.y);
-    if (wallIndex !== -1) {
-      // Destroy wall and enemy
-      placedWalls.splice(wallIndex, 1);
-      toast('🧱 A wall was destroyed!');
-      enemies.splice(index, 1);
-      return;
-    }
+    if (wallIndex !== -1) { placedWalls.splice(wallIndex, 1); toast('🧱 A wall was destroyed!'); enemies.splice(index, 1); return; }
   });
 }
 setInterval(updateEnemies, 1000);
-setTimeout(spawnEnemy, 5000); // First spawn after 5s
+setTimeout(spawnEnemy, 5000); 
 
 function drawEnemies() {
   enemies.forEach(e => {
     let p = screen(e.x, e.y);
-    // Draw slime
-    ctx.fillStyle = '#2ecc71';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y - 15, 20, 15, 0, Math.PI, Math.PI * 2);
-    ctx.lineTo(p.x + 20, p.y - 15);
-    ctx.ellipse(p.x, p.y - 15, 20, 15, 0, 0, Math.PI);
-    ctx.fill();
+    ctx.fillStyle = '#2ecc71'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, Math.PI, Math.PI * 2); ctx.lineTo(p.x + 20, p.y - 15); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, 0, Math.PI); ctx.fill();
     ctx.strokeStyle = '#27ae60'; ctx.lineWidth = 3; ctx.stroke();
-    
-    // Eyes
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(p.x - 6, p.y - 18, 4, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(p.x + 6, p.y - 18, 4, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.arc(p.x - 6, p.y - 18, 2, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(p.x + 6, p.y - 18, 2, 0, Math.PI*2); ctx.fill();
-    
-    // Draw Health Bar
-    ctx.fillStyle = '#e74c3c';
-    ctx.fillRect(p.x - 15, p.y - 45, 30, 5);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(p.x - 15, p.y - 45, 30 * (e.hp / 2), 5);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x - 6, p.y - 18, 4, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(p.x + 6, p.y - 18, 4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(p.x - 6, p.y - 18, 2, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(p.x + 6, p.y - 18, 2, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#e74c3c'; ctx.fillRect(p.x - 15, p.y - 45, 30, 5); ctx.fillStyle = '#fff'; ctx.fillRect(p.x - 15, p.y - 45, 30 * (e.hp / 2), 5);
   });
 }
 
 // --- PLAYER ---
 function drawCharacter(){
   const style = characters.find(c => c.id === activeCharacter) || characters[0];
-  if (player.walkProgress < 1) {
-    player.walkProgress += 0.08; 
-    if (player.walkProgress >= 1) { player.walkProgress = 1; player.x = player.targetX; player.y = player.targetY; player.moving = false; }
-  }
-  const curX = player.px + (player.targetX - player.px) * player.walkProgress;
-  const curY = player.py + (player.targetY - player.py) * player.walkProgress;
-  let p = screen(curX, curY);
-  let bob = 0, scaleY = 1, scaleX = 1, tilt = 0;
-  if (player.moving) {
-    const bounce = Math.abs(Math.sin(player.walkProgress * Math.PI * 2));
-    bob = -bounce * 12; scaleY = 1 + (bounce * 0.05); scaleX = 1 - (bounce * 0.05); tilt = Math.sin(player.walkProgress * Math.PI * 2) * 0.08; 
-  } else { bob = Math.sin(frame * 0.05) * 2; scaleY = 1 + Math.sin(frame * 0.05) * 0.01; }
+  if (player.walkProgress < 1) { player.walkProgress += 0.08; if (player.walkProgress >= 1) { player.walkProgress = 1; player.x = player.targetX; player.y = player.targetY; player.moving = false; } }
+  const curX = player.px + (player.targetX - player.px) * player.walkProgress; const curY = player.py + (player.targetY - player.py) * player.walkProgress;
+  let p = screen(curX, curY); let bob = 0, scaleY = 1, scaleX = 1, tilt = 0;
+  if (player.moving) { const bounce = Math.abs(Math.sin(player.walkProgress * Math.PI * 2)); bob = -bounce * 12; scaleY = 1 + (bounce * 0.05); scaleX = 1 - (bounce * 0.05); tilt = Math.sin(player.walkProgress * Math.PI * 2) * 0.08; } 
+  else { bob = Math.sin(frame * 0.05) * 2; scaleY = 1 + Math.sin(frame * 0.05) * 0.01; }
   let feetScreenPos = screen(curX, curY);
   ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); let shadowScale = 1 - (bob * -0.02); ctx.scale(shadowScale, shadowScale);
   ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(tilt * 30, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill();
@@ -276,13 +213,7 @@ function drawCharacter(){
   const img = charImages[style.id];
   if (img) { const dw = 220, dh = 260; ctx.drawImage(img, -dw/2, 22-dh, dw, dh); } 
   else { ctx.fillStyle = style.color; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); }
-  
-  // Draw Sword if equipped
-  if (hasSword) {
-    ctx.font = '40px Arial';
-    ctx.textAlign = 'right';
-    ctx.fillText('🗡️', 45, 10); // Positioned on the right hand
-  }
+  if (hasSword) { ctx.font = '40px Arial'; ctx.textAlign = 'right'; ctx.fillText('🗡️', 45, 10); }
   ctx.restore();
 }
 
@@ -339,21 +270,15 @@ function renderRoster(){
 }
 
 function updateUI(){
-  $('health').textContent=inventory.health;
-  $('wood').textContent=inventory.wood; $('stone').textContent=inventory.stone; $('crystal').textContent=inventory.crystal;
-  
-  // Show/Hide Action Buttons
+  $('health').textContent=inventory.health; $('wood').textContent=inventory.wood; $('stone').textContent=inventory.stone; $('crystal').textContent=inventory.crystal;
   $('btn-sword').style.display = hasSword ? 'inline-block' : 'none';
   $('btn-wall').style.display = hasWalls > 0 ? 'inline-block' : 'none';
   if (hasWalls > 0) $('btn-wall').innerHTML = `🧱 Place Wall (${hasWalls})`;
-
-  // Enable/Disable Crafting Buttons
   $('craft-cottage').disabled = !(inventory.wood>=20 && inventory.stone>=8 && !hut);
   $('craft-sword').disabled = !(inventory.wood>=10 && !hasSword);
   $('craft-wall').disabled = !(inventory.stone>=5);
 }
 
-// --- INTERACTIONS ---
 function popAt(x,y){
   let z=world[y]?.[x];if(!z||!z.covered||z.popping)return;
   let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Explore a little closer first!');return}
@@ -372,12 +297,8 @@ function move(dx,dy){
   if(!started || player.walkProgress < 1) return;
   let nx=player.x+dx,ny=player.y+dy; if(nx<0||ny<0||nx>=cols||ny>=rows)return;
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
-  
-  // Blocked by wall
   if (placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 A wall blocks your path!'); return; }
-  // Blocked by hut
   if (hut && hut.x === nx && hut.y === ny) { toast('🏡 The cottage is in the way!'); return; }
-
   if(world[ny][nx].covered){popAt(nx,ny);return}
   player.px = player.x; player.py = player.y; player.targetX = nx; player.targetY = ny; player.walkProgress = 0; player.moving = true;
 }
@@ -386,7 +307,13 @@ function move(dx,dy){
 $('btn-start').onclick=()=>{
   $('main-menu').classList.add('fade-out');
   document.querySelectorAll('.game-ui').forEach(el => el.classList.remove('hidden'));
-  setTimeout(() => { $('main-menu').style.display='none'; $('main-menu').style.pointerEvents='none'; started=true; toast('Welcome! Defend your cottage!'); }, 800);
+  setTimeout(() => {
+    $('main-menu').style.display='none';
+    $('main-menu').style.pointerEvents='none';
+    started=true;
+    resize(); // <--- THIS FIXES THE BLANK SKY
+    toast('Welcome! Gather wood and stone!');
+  }, 800);
 };
 $('btn-shop').onclick=()=>{ renderShop(); $('shop').classList.add('open'); };
 $('btn-craft').onclick=()=>{ updateUI(); $('crafting').classList.add('open'); };
@@ -395,33 +322,21 @@ $('menu-open').onclick=()=>{ $('main-menu').style.display='flex'; $('main-menu')
 $('craft-open').onclick=()=>{ updateUI(); $('crafting').classList.add('open'); };
 $('shop-open').onclick=()=>{ renderShop(); $('shop').classList.add('open'); };
 
-// Crafting Actions
 $('craft-cottage').onclick=()=>{ if(inventory.wood>=20 && inventory.stone>=8 && !hut){ inventory.wood-=20; inventory.stone-=8; hut={x:player.x,y:player.y}; toast('🏡 Cottage placed! Defend it!'); updateUI(); $('crafting').classList.remove('open'); } };
 $('craft-sword').onclick=()=>{ if(inventory.wood>=10 && !hasSword){ inventory.wood-=10; hasSword=true; toast('🗡️ Sword crafted!'); updateUI(); $('crafting').classList.remove('open'); } };
 $('craft-wall').onclick=()=>{ if(inventory.stone>=5){ inventory.stone-=5; hasWalls++; toast('🧱 Wall crafted!'); updateUI(); $('crafting').classList.remove('open'); } };
 
-// Action Buttons (Sword & Wall)
-$('btn-wall').onclick=()=>{
-  if (hasWalls > 0 && !placedWalls.some(w => w.x === player.x && w.y === player.y)) {
-    hasWalls--; placedWalls.push({x: player.x, y: player.y}); toast('🧱 Wall placed!'); updateUI();
-  }
-};
-
+$('btn-wall').onclick=()=>{ if (hasWalls > 0 && !placedWalls.some(w => w.x === player.x && w.y === player.y)) { hasWalls--; placedWalls.push({x: player.x, y: player.y}); toast('🧱 Wall placed!'); updateUI(); } };
 $('btn-sword').onclick=()=>{
   if (!hasSword) return;
-  // Attack enemies adjacent to player
   let hit = false;
   enemies = enemies.filter(e => {
     const dist = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
     if (dist <= 1.5) { hit = true; e.hp -= 1; if (e.hp <= 0) { toast('💥 Slime defeated!'); return false; } }
     return true;
   });
-  if (hit) {
-    screenShake = 5;
-    if(soundOn){ try{ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); let o=audioCtx.createOscillator(),g=audioCtx.createGain(); o.type='square';o.frequency.setValueAtTime(300,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(100,audioCtx.currentTime+.1); g.gain.setValueAtTime(.1,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.1); o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.11); }catch(e){} }
-  } else {
-    toast('Swing! (Missed)');
-  }
+  if (hit) { screenShake = 5; if(soundOn){ try{ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); let o=audioCtx.createOscillator(),g=audioCtx.createGain(); o.type='square';o.frequency.setValueAtTime(300,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(100,audioCtx.currentTime+.1); g.gain.setValueAtTime(.1,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.1); o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.11); }catch(e){} } } 
+  else { toast('Swing! (Missed)'); }
 };
 
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
