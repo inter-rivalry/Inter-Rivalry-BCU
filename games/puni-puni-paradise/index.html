@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#83d957">
+  <title>Puni Puni Paradise — Island Prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">✦</div>
+        <div><strong>PUNI PUNI</strong><small>PARADISE · ISLAND 01</small></div>
+      </div>
+      <div class="resources" aria-label="Resources">
+        <div class="resource"><span>🪵</span><b id="wood">0</b></div>
+        <div class="resource"><span>🪨</span><b id="stone">0</b></div>
+        <div class="resource"><span>💎</span><b id="crystal">0</b></div>
+      </div>
+    </header>
+
+    <section class="game-area">
+      <div class="island-heading">
+        <div><span class="eyebrow">YOUR FIRST DISCOVERY</span><h1>Bubblewood Isle</h1></div>
+        <div class="level-pill">DAY 01 <span>☀</span></div>
+      </div>
+
+      <div class="world-frame">
+        <div class="world" id="world" aria-label="Island tile grid"></div>
+        <div class="toast" id="toast" role="status"></div>
+        <div class="world-hint" id="worldHint">Tap a glass bubble to pop it!</div>
+      </div>
+
+      <div class="action-row">
+        <div class="objective">
+          <span class="objective-icon">⌂</span>
+          <div><small>FIRST MISSION</small><strong id="mission">Clear 5 bubble tiles</strong></div>
+        </div>
+        <button id="buildBtn" class="build-btn" disabled>＋ Build a hut <span>🪵 5 · 🪨 2</span></button>
+      </div>
+
+      <div class="controls">
+        <div class="move-label">MOVE EXPLORER</div>
+        <div class="dpad" aria-label="Movement controls">
+          <button data-move="up" class="up" aria-label="Move up">▲</button>
+          <button data-move="left" class="left" aria-label="Move left">◀</button>
+          <button data-move="down" class="down" aria-label="Move down">▼</button>
+          <button data-move="right" class="right" aria-label="Move right">▶</button>
+        </div>
+        <p>Pop nearby bubbles to open paths. Move across cleared tiles and gather materials.</p>
+      </div>
+    </section>
+    <footer>Prototype 01 · Explore, pop, collect, build</footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
