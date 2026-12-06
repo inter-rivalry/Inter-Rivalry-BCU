@@ -4,37 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#8edc75">
-  <meta name="description" content="Explore a cute anime-inspired island, pop magical glass bubbles, collect resources and build your little home in Puni Puni Paradise.">
-  <title>Puni Puni Paradise — Magical Island Adventure</title>
+  <title>Puni Puni Paradise</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="game-shell">
-    <canvas id="game" aria-label="Puni Puni Paradise game"></canvas>
+    <canvas id="game"></canvas>
     <div class="top-ui">
       <div class="brand"><span class="brand-mark">✿</span><div><b>PUNI PUNI PARADISE</b><small>MAGICAL ISLAND</small></div></div>
       <div class="inventory">
         <span>🪵 <b id="wood">0</b></span><span>🪨 <b id="stone">0</b></span><span>💎 <b id="crystal">0</b></span>
       </div>
-      <button id="shop-open" class="shop-btn">✨ CHARACTERS</button><button id="sound" class="round-btn" aria-label="Toggle sound">♫</button>
+      <button id="shop-open" class="shop-btn">✨ CHARACTERS</button><button id="sound" class="round-btn">♫</button>
     </div>
     <div class="bottom-ui">
-      <div class="hint" id="hint">Tap a glass bubble nearby to discover what's underneath!</div>
+      <div class="hint" id="hint">Tap a glass dome nearby to discover what's underneath!</div>
       <button id="build" class="build-btn" disabled>🏡 Build a cottage <small>20 wood · 8 stone</small></button>
     </div>
-    <div class="touch-pad" aria-label="Movement controls">
+    <div class="touch-pad">
       <button data-dir="up">▲</button>
       <div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
     </div>
     <div id="toast" class="toast"></div>
-    <div id="shop" class="shop-overlay"><div class="shop-card"><button id="shop-close" class="shop-close">✕</button><h2>✨ Character Boutique</h2><p>Find diamonds under the bubbles to unlock new companions.</p><div id="character-list" class="character-list"></div><div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div></div></div>
+    <div id="shop" class="shop-overlay">
+      <div class="shop-card">
+        <button id="shop-close" class="shop-close">✕</button>
+        <h2>✨ Character Boutique</h2>
+        <p>Find diamonds under the domes to unlock new companions.</p>
+        <div id="character-list" class="character-list"></div>
+        <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
+      </div>
+    </div>
     <div id="start-screen" class="start-screen">
       <div class="start-card">
         <div class="sparkle">✦　✿　✦</div>
         <h1>Puni Puni<br><em>Paradise</em></h1>
         <p>A tiny magical island is waiting for you.</p>
         <button id="start">START EXPLORING</button>
-        <small>Move • Pop bubbles • Gather • Build</small>
       </div>
     </div>
   </main>
