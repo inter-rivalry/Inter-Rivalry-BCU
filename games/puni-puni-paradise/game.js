@@ -5,15 +5,16 @@ let W=0,H=0,dpr=1,soundOn=true,toastTimer=0,frame=0;
 const tileW=180,tileH=96,cols=28,rows=28;
 
 // --- STATE ---
-let gameState = 'HUB'; // 'HUB' or 'DUNGEON'
+let gameState = 'HUB'; 
 let inventory = {wood:0, stone:0, crystal:0, health:100, fruit:0};
 let hasStaff = false;
 let hasWalls = 0;
 let placedWalls = []; 
-let structures = []; // { type: 'cottage' | 'chest', x, y }
+let structures = []; 
 let enemies = [];
 let projectiles = [];
 let activeDungeonHero = null;
+let dungeonSpawnTimer = 0; // NEW: Prevents instant clear
 
 const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
@@ -30,7 +31,7 @@ let ownedCharacters=['zen'];
 let activeCharacter='zen';
 let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
 
-// --- MAP ---
+// --- MAP GENERATION ---
 let world=[];
 function initMap(){
   for(let y=0;y<rows;y++){
@@ -38,15 +39,20 @@ function initMap(){
     for(let x=0;x<cols;x++){
       let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r);
       let kind='empty';
-      if(r<0.10) kind='logs';
-      else if(r<0.18) kind='rock';
+      // Added empty bubbles and flowers
+      if(r<0.08) kind='tree';
+      else if(r<0.15) kind='logs';
+      else if(r<0.20) kind='rock';
       else if(r<0.24) kind='fruit';
       else if(r<0.26) kind='crystal';
+      else if(r<0.35) kind='flower';
+      else if(r<0.45) kind='empty'; // Empty bubble
       
-      world[y][x]={kind,covered:kind!=='empty',popping:false,popAt:0,popDone:false};
+      world[y][x]={kind,covered:(kind!=='flower' && kind!=='empty'),popping:false,popAt:0,popDone:false, respawnAt:0, isSeedling:false};
     }
   }
   for(let yy=0;yy<rows;yy++) for(let xx=0;xx<cols;xx++) world[yy][xx].terrain = (Math.abs((xx+yy*0.58)%9-4.5)<1.15 || Math.abs((xx-yy*0.42+80)%11-5.5)<1.0) ? 'dirt' : 'grass';
+  
   world[14][14]={kind:'empty',covered:false,terrain:'grass'};
   world[14][15]={kind:'empty',covered:false,terrain:'grass'};
 }
@@ -66,7 +72,7 @@ function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>
 // --- DRAW MAP ---
 function tile(x,y){
  let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
- const gap=6; // SPACE BETWEEN BLOCKS
+ const gap=1; 
  const diamond=[{x:p.x,y:p.y-halfH+gap},{x:p.x+halfW-gap,y:p.y},{x:p.x,y:p.y+halfH-gap},{x:p.x-halfW+gap,y:p.y}];
  const dirt=z.terrain==='dirt';
 
@@ -86,7 +92,6 @@ function tile(x,y){
  }
 
  if(z.covered){
-   if(z.kind!=='empty') drawObject(p,z.kind,x,y);
    drawBubble(p,z);
    if(z.popping) drawPopBurst(p,z);
    return;
@@ -94,32 +99,31 @@ function tile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- DRAW BUBBLE (ROUND DOME) ---
+// --- DRAW DOME BUBBLE ---
 function drawBubble(p, z){
-  const radius = tileW/2 - 20; 
+  const radius = tileW/2 - 25; 
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/520) : 0;
   let scale = z.popping ? Math.max(0.01, (1 - progress)) : 1;
 
   ctx.save(); 
-  ctx.translate(p.x, p.y - radius*0.5); // Shift up to sit as a dome
+  ctx.translate(p.x, p.y - radius*0.5); 
   ctx.scale(scale, scale);
 
-  // Dome shape
   ctx.beginPath(); 
   ctx.arc(0, 0, radius, Math.PI, 0); 
-  ctx.lineTo(radius, radius*0.3);
-  ctx.ellipse(0, radius*0.3, radius, radius*0.3, 0, 0, Math.PI, false);
+  ctx.lineTo(radius, radius*0.4);
+  ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false);
   ctx.lineTo(-radius, 0);
   ctx.closePath();
 
   const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.7)'); 
-  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.2)'); 
-  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.4)');
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.6)'); 
+  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.15)'); 
+  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.3)');
   ctx.fillStyle = glassGrad; 
   ctx.fill(); 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; 
-  ctx.lineWidth = 4; 
+  ctx.lineWidth = 3; 
   ctx.stroke();
 
   if (!z.popping) {
@@ -127,23 +131,6 @@ function drawBubble(p, z){
     ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; 
     ctx.fill();
-    const t = performance.now() * 0.001;
-    for (let i = 0; i < 5; i++){
-      const seed = i * 12.9898 + 78.233; 
-      const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); 
-      const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
-      const gx = (rx1 - 0.5) * radius * 1.2; 
-      const gy = -ry1 * radius * 0.8; 
-      const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7); 
-      const hue = (t * 60 + i * 40) % 360;
-      ctx.save(); 
-      ctx.globalAlpha = 0.4 + tw * 0.6; 
-      ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; 
-      ctx.beginPath(); 
-      ctx.arc(gx, gy, 2 + tw * 2, 0, Math.PI*2); 
-      ctx.fill(); 
-      ctx.restore();
-    }
   }
   ctx.restore();
 }
@@ -154,21 +141,17 @@ function drawPopBurst(p, z){
   const ringR = 8 + t * 70;
   ctx.save(); ctx.globalAlpha = (1 - t) * 0.8; ctx.strokeStyle = `hsl(${(t*400)%360}, 100%, 80%)`; ctx.lineWidth = 5 * (1 - t);
   ctx.beginPath(); ctx.ellipse(p.x, p.y - 40, ringR, ringR * 0.5, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore();
-  const N = 20; for (let i = 0; i < N; i++){
-    const a = (i / N) * Math.PI * 2; const speed = 40 + Math.random() * 80; const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 40; const px = p.x + vx * t; const py = p.y - 40 + vy * t + 100 * t * t; const r = (1 - t) * 4 + 1; const hue = (i * 15 + t * 300) % 360;
-    ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = `hsl(${hue}, 100%, 75%)`; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill();
-    ctx.restore();
-  }
 }
 
-// --- DRAW RESOURCES (INGOT, LOGS, FRUIT) ---
 function drawObject(p,kind,x,y){
   let bob=Math.sin(frame*.045+x+y)*3;
   ctx.save(); ctx.translate(p.x, p.y - 25 + bob); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 4;
   
+  if(kind==='tree'){ ctx.font = '65px Arial'; ctx.fillText('🌳', 0, -15); }
+  if(kind==='seedling'){ ctx.font = '40px Arial'; ctx.fillText('🌱', 0, 0); }
+  if(kind==='flower'){ ctx.font = '35px Arial'; ctx.shadowBlur = 0; ctx.fillText('🌼', 0, 5); }
   if(kind==='logs'){ ctx.font = '55px Arial'; ctx.fillText('🪵', 0, -5); }
   if(kind==='rock'){ 
-    // Draw a Stone Ingot
     ctx.fillStyle='#bdc3c7'; ctx.strokeStyle='#7f8c8d'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.rect(-25, -15, 50, 20); ctx.fill(); ctx.stroke();
     ctx.fillStyle='#95a5a6'; ctx.fillRect(-25, 5, 50, 10); ctx.strokeRect(-25, 5, 50, 10);
@@ -178,7 +161,6 @@ function drawObject(p,kind,x,y){
   ctx.restore();
 }
 
-// --- DRAW STRUCTURES ---
 function drawStructures(){
   structures.forEach(s => {
     let p = screen(s.x, s.y);
@@ -207,11 +189,9 @@ function drawWalls(){
     ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 30, 15, 0, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#95a5a6'; ctx.strokeStyle = '#7f8c8d'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.rect(p.x - 25, p.y - height, 50, height); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#bdc3c7'; ctx.fillRect(p.x - 20, p.y - height + 5, 15, 10); ctx.fillRect(p.x + 5, p.y - height + 5, 15, 10); ctx.fillRect(p.x - 10, p.y - height + 20, 25, 10);
   });
 }
 
-// --- CHARACTER ---
 function drawCharacter(){
   const style = characters.find(c => c.id === activeCharacter) || characters[0];
   if (player.walkProgress < 1) { player.walkProgress += 0.08; if (player.walkProgress >= 1) { player.walkProgress = 1; player.x = player.targetX; player.y = player.targetY; player.moving = false; } }
@@ -234,103 +214,83 @@ function drawCharacter(){
 // --- DUNGEON LOGIC ---
 function enterDungeon(){
   if(!hasStaff) { toast('Craft a Magic Staff first!'); return; }
-  
-  // Pick hero (For now, just use active character)
   activeDungeonHero = activeCharacter;
   gameState = 'DUNGEON';
-  inventory.health = 100; // Heal on entry
-  
+  inventory.health = 100;
   player.x = 14; player.y = 14; player.px = 14; player.py = 14; player.targetX = 14; player.targetY = 14;
-  
   enemies = [];
-  // Spawn 5 slimes around the center
-  for(let i=0; i<5; i++){
-    let ex = 14 + (Math.random() > 0.5 ? 3 : -3);
-    let ey = 14 + (Math.random() > 0.5 ? 3 : -3);
-    let element = Math.random() > 0.5 ? 'fire' : 'ice';
-    enemies.push({x:ex, y:ey, hp:2, element:element, targetX:player.x, targetY:player.y});
-  }
-  
+  dungeonSpawnTimer = 60; // 1 second delay (60 frames)
   $('btn-dungeon').textContent = '🏃 Run Away';
-  toast('Cleanse the dungeon!');
+  toast('Get ready...');
   updateUI();
 }
 
 function exitDungeon(success){
-  gameState = 'HUB';
-  enemies = [];
-  projectiles = [];
+  gameState = 'HUB'; enemies = []; projectiles = [];
   $('btn-dungeon').textContent = '⚔️ Dungeon';
-  
-  if (success) {
-    toast('Dungeon Cleared! You keep the loot.');
-  } else {
-    // Respawn at cottage
+  if (success) { toast('Dungeon Cleared!'); } 
+  else {
     let home = structures.find(s => s.type === 'cottage');
-    if (home) {
-      player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y;
-    } else {
-      player.x = 14; player.y = 15; player.px = 14; player.py = 15; player.targetX = 14; player.targetY = 15;
-    }
+    if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; } 
+    else { player.x = 14; player.y = 15; player.px = 14; player.py = 15; player.targetX = 14; player.targetY = 15; }
     toast('You died! Respawned at home.');
   }
   updateUI();
 }
 
 function updateDungeon(){
-  // Auto-attack nearest enemy
-  let nearest = null; let minDist = 4; // Range
-  enemies.forEach(e => {
-    let d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
-    if (d < minDist) { minDist = d; nearest = e; }
-  });
-
-  if (nearest && frame % 30 === 0) {
-    let heroElement = characters.find(c => c.id === activeDungeonHero).element;
-    projectiles.push({x: player.x, y: player.y, target: nearest, element: heroElement});
+  // Wait for spawn timer
+  if (dungeonSpawnTimer > 0) {
+    dungeonSpawnTimer--;
+    if (dungeonSpawnTimer === 0) {
+      for(let i=0; i<5; i++){
+        let ex = 14 + (Math.random() > 0.5 ? 3 : -3); let ey = 14 + (Math.random() > 0.5 ? 3 : -3);
+        enemies.push({x:ex, y:ey, hp:2, element:Math.random() > 0.5 ? 'fire' : 'ice'});
+      }
+      toast('Enemies incoming!');
+    }
+    return;
   }
 
-  // Update projectiles
+  let nearest = null; let minDist = 4;
+  enemies.forEach(e => { let d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y); if (d < minDist) { minDist = d; nearest = e; } });
+  if (nearest && frame % 30 === 0) projectiles.push({x: player.x, y: player.y, target: nearest, element: characters.find(c => c.id === activeDungeonHero).element});
   projectiles = projectiles.filter(p => {
     if (!enemies.includes(p.target)) return false;
-    p.x += Math.sign(p.target.x - p.x);
-    p.y += Math.sign(p.target.y - p.y);
+    p.x += Math.sign(p.target.x - p.x); p.y += Math.sign(p.target.y - p.y);
     if (p.x === p.target.x && p.y === p.target.y) {
-      let dmg = 1;
-      if (p.element === 'ice' && p.target.element === 'fire') dmg = 2;
-      if (p.element === 'fire' && p.target.element === 'ice') dmg = 2;
-      p.target.hp -= dmg;
-      return false;
+      let dmg = 1; if (p.element === 'ice' && p.target.element === 'fire') dmg = 2; if (p.element === 'fire' && p.target.element === 'ice') dmg = 2;
+      p.target.hp -= dmg; return false;
     }
     return true;
   });
-
-  // Update enemies
   enemies.forEach((e, i) => {
     if (e.hp <= 0) { enemies.splice(i, 1); inventory.crystal += 5; toast('+5 💎'); return; }
-    if (e.x !== player.x) e.x += Math.sign(player.x - e.x);
-    else if (e.y !== player.y) e.y += Math.sign(player.y - e.y);
-
+    if (e.x !== player.x) e.x += Math.sign(player.x - e.x); else if (e.y !== player.y) e.y += Math.sign(player.y - e.y);
     if (e.x === player.x && e.y === player.y) {
-      inventory.health -= 10;
-      enemies.splice(i, 1);
-      toast('Hit!');
-      updateUI();
+      inventory.health -= 10; enemies.splice(i, 1); toast('Hit!'); updateUI();
       if (inventory.health <= 0) exitDungeon(false);
     }
   });
-
-  if (enemies.length === 0) exitDungeon(true);
+  
+  // Win condition
+  if (enemies.length === 0 && dungeonSpawnTimer === 0) {
+    exitDungeon(true);
+  }
 }
 
 function drawDungeon(){
-  // Draw dark floor
   ctx.fillStyle = '#2c3e50'; ctx.fillRect(0,0,W,H);
-  
-  // Draw portal
-  if (enemies.length === 0) {
-    let p = screen(14, 14);
-    ctx.fillStyle = '#9b59b6'; ctx.beginPath(); ctx.arc(p.x, p.y - 40, 40, 0, Math.PI*2); ctx.fill();
+  // Draw stone walls around the room
+  const wallRange = 8;
+  for(let dx=-wallRange; dx<=wallRange; dx++) {
+    for(let dy=-wallRange; dy<=wallRange; dy++) {
+      if(Math.abs(dx) === wallRange || Math.abs(dy) === wallRange) {
+        let p = screen(14+dx, 14+dy);
+        ctx.fillStyle = '#7f8c8d'; ctx.fillRect(p.x - 40, p.y - 40, 80, 60);
+        ctx.strokeStyle = '#95a5a6'; ctx.lineWidth = 4; ctx.strokeRect(p.x - 40, p.y - 40, 80, 60);
+      }
+    }
   }
 }
 
@@ -340,7 +300,6 @@ function draw(){
   
   if (gameState === 'HUB') {
     let sky=ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,'#c5edff'); sky.addColorStop(.42,'#d9edc0'); sky.addColorStop(1,'#b8d985'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
-    
     const visibleRange = 10; 
     for(let sum=0;sum<visibleRange*2;sum++){
       for(let dx=-visibleRange;dx<=visibleRange;dx++){
@@ -350,43 +309,41 @@ function draw(){
         }
       }
     }
-    drawStructures();
-    drawWalls();
+    drawStructures(); drawWalls(); 
+    
+    // The Way Home Arrow
+    let home = structures.find(s => s.type === 'cottage');
+    if (home) {
+      let hPos = screen(home.x, home.y);
+      let pPos = screen(player.x, player.y);
+      let angle = Math.atan2(hPos.y - pPos.y, hPos.x - pPos.x);
+      let dist = Math.hypot(hPos.x - pPos.x, hPos.y - pPos.y);
+      if (dist > 150) {
+        ctx.save();
+        ctx.translate(pPos.x + Math.cos(angle) * 80, pPos.y - 30 + Math.sin(angle) * 80);
+        ctx.rotate(angle + Math.PI/2);
+        ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+    
     drawCharacter();
   } else {
-    drawDungeon();
-    drawCharacter();
-    
-    // Draw enemies
-    enemies.forEach(e => {
-      let p = screen(e.x, e.y);
-      ctx.fillStyle = e.element === 'fire' ? '#e74c3c' : '#3498db';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, Math.PI, Math.PI * 2); ctx.lineTo(p.x + 20, p.y - 15); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, 0, Math.PI); ctx.fill();
-    });
-
-    // Draw projectiles
-    projectiles.forEach(p => {
-      let pos = screen(p.x, p.y);
-      ctx.fillStyle = p.element === 'ice' ? '#a8e6cf' : '#ff7675';
-      ctx.beginPath(); ctx.arc(pos.x, pos.y - 20, 8, 0, Math.PI*2); ctx.fill();
-    });
-
+    drawDungeon(); drawCharacter();
+    enemies.forEach(e => { let p = screen(e.x, e.y); ctx.fillStyle = e.element === 'fire' ? '#e74c3c' : '#3498db'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, Math.PI, Math.PI * 2); ctx.lineTo(p.x + 20, p.y - 15); ctx.ellipse(p.x, p.y - 15, 20, 15, 0, 0, Math.PI); ctx.fill(); });
+    projectiles.forEach(p => { let pos = screen(p.x, p.y); ctx.fillStyle = p.element === 'ice' ? '#a8e6cf' : '#ff7675'; ctx.beginPath(); ctx.arc(pos.x, pos.y - 20, 8, 0, Math.PI*2); ctx.fill(); });
     updateDungeon();
   }
-  
-  frame++;
-  requestAnimationFrame(draw);
+  frame++; requestAnimationFrame(draw);
 }
 
-// --- INTERACTION ---
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
 
 function updateUI(){
   $('health').textContent=inventory.health; $('wood').textContent=inventory.wood; $('stone').textContent=inventory.stone; $('crystal').textContent=inventory.crystal; $('fruit').textContent=inventory.fruit;
   $('craft-staff').disabled = !(inventory.wood>=10 && !hasStaff);
   $('craft-cottage').disabled = !(inventory.wood>=20 && inventory.stone>=8);
-  $('craft-chest').disabled = !(inventory.wood>=15 && inventory.stone>=5);
-  $('craft-wall').disabled = !(inventory.stone>=5);
 }
 
 function popAt(x,y){
@@ -399,8 +356,10 @@ function popAt(x,y){
   setTimeout(()=>{
     if(!z.popping)return;
     const foundKind=z.kind; z.covered=false;z.popping=false;z.popDone=true;
-    const rewards={logs:['wood',2,'Wood'],rock:['stone',1,'Stone'],fruit:['fruit',1,'Fruit'],crystal:['crystal',1,'Crystal']};
-    if(rewards[foundKind]){ let [k,n,label]=rewards[foundKind]; inventory[k]+=n; toast('✦ Collected '+label+' ×'+n); } else { toast('A quiet patch of grass 🌱'); }
+    const rewards={tree:['wood',2,'Wood'],logs:['wood',2,'Wood'],rock:['stone',1,'Stone'],fruit:['fruit',1,'Fruit'],crystal:['crystal',1,'Crystal']};
+    if(rewards[foundKind]){ let [k,n,label]=rewards[foundKind]; inventory[k]+=n; toast('✦ Collected '+label+' ×'+n); } 
+    else if (foundKind === 'empty') { toast('Nothing inside...'); }
+    else { toast('A quiet patch of grass 🌱'); }
     z.kind='empty'; updateUI();
   },520);
 }
@@ -415,7 +374,6 @@ function move(dx,dy){
   player.px = player.x; player.py = player.y; player.targetX = nx; player.targetY = ny; player.walkProgress = 0; player.moving = true;
 }
 
-// --- BUTTONS & CRAFTING ---
 $('btn-shop').onclick=()=>{ 
   $('shop-diamonds').textContent=inventory.crystal; 
   $('panel-shop').classList.add('open'); 
@@ -430,28 +388,15 @@ $('btn-shop').onclick=()=>{
   $('shop-list').innerHTML = html;
 };
 $('btn-craft').onclick=()=>{ updateUI(); $('panel-craft').classList.add('open'); };
-$('btn-dungeon').onclick=()=>{ 
-  if (gameState === 'HUB') enterDungeon();
-  else exitDungeon(false);
-};
-
+$('btn-dungeon').onclick=()=>{ if (gameState === 'HUB') enterDungeon(); else exitDungeon(false); };
 $('craft-staff').onclick=()=>{ if(inventory.wood>=10 && !hasStaff){ inventory.wood-=10; hasStaff=true; toast('🪄 Staff crafted!'); updateUI(); $('panel-craft').classList.remove('open'); } };
 $('craft-cottage').onclick=()=>{ if(inventory.wood>=20 && inventory.stone>=8){ inventory.wood-=20; inventory.stone-=8; structures.push({type:'cottage', x:player.x, y:player.y}); toast('🏡 Cottage placed!'); updateUI(); $('panel-craft').classList.remove('open'); } };
 $('craft-chest').onclick=()=>{ if(inventory.wood>=15 && inventory.stone>=5){ inventory.wood-=15; inventory.stone-=5; structures.push({type:'chest', x:player.x, y:player.y}); toast('🧰 Chest placed!'); updateUI(); $('panel-craft').classList.remove('open'); } };
 $('craft-wall').onclick=()=>{ if(inventory.stone>=5){ inventory.stone-=5; hasWalls++; placedWalls.push({x:player.x, y:player.y}); toast('🧱 Wall placed!'); updateUI(); $('panel-craft').classList.remove('open'); } };
 
-// Global function for shop button
 window.buyChar = (id, price) => {
-  if(inventory.crystal >= price) {
-    inventory.crystal -= price;
-    ownedCharacters.push(id);
-    activeCharacter = id;
-    toast('Character unlocked!');
-    updateUI();
-    $('btn-shop').click();
-  } else {
-    toast('Not enough diamonds!');
-  }
+  if(inventory.crystal >= price) { inventory.crystal -= price; ownedCharacters.push(id); activeCharacter = id; toast('Character unlocked!'); updateUI(); $('btn-shop').click(); } 
+  else { toast('Not enough diamonds!'); }
 };
 
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
