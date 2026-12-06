@@ -15,7 +15,10 @@
     <div class="top-ui game-ui hidden">
       <div class="brand"><span class="brand-mark">✿</span><div><b>PUNI PUNI</b><small>MAGICAL ISLAND</small></div></div>
       <div class="inventory">
-        <span>🪵 <b id="wood">0</b></span><span>🪨 <b id="stone">0</b></span><span>💎 <b id="crystal">0</b></span>
+        <span>❤️ <b id="health">100</b></span>
+        <span>🪵 <b id="wood">0</b></span>
+        <span>🪨 <b id="stone">0</b></span>
+        <span>💎 <b id="crystal">0</b></span>
       </div>
       <button id="menu-open" class="round-btn" style="background:#ffb8d2;color:#fff;border-color:#fff;font-weight:900;font-size:14px;width:auto;border-radius:18px;padding:0 12px;">☰ MENU</button>
     </div>
@@ -23,8 +26,12 @@
     <!-- Bottom UI -->
     <div class="bottom-ui game-ui hidden">
       <div class="hint" id="hint">Tap a glass dome nearby to pop it!</div>
-      <button id="build" class="build-btn" disabled>🏡 Build <small>20 🪵 · 8 🪨</small></button>
-      <button id="craft-open" class="build-btn" style="margin-left:5px; background:#e6f0ff; color:#4d6d96;">🔨 Craft</button>
+      
+      <!-- Action Buttons -->
+      <button id="btn-wall" class="build-btn action-btn" style="display:none;" disabled>🧱 Place Wall <small>5 🪨</small></button>
+      <button id="btn-sword" class="build-btn action-btn" style="display:none;" disabled>🗡️ Attack</button>
+      
+      <button id="craft-open" class="build-btn" style="background:#e6f0ff; color:#4d6d96;">🔨 Craft</button>
     </div>
 
     <!-- Mobile Touch Pad -->
@@ -41,8 +48,18 @@
         <button class="shop-close" onclick="document.getElementById('shop').classList.remove('open')">✕</button>
         <h2>✨ Character Shop</h2>
         <p>Find diamonds under the domes to unlock new companions.</p>
-        <div id="character-list" class="character-list"></div>
+        <div id="shop-list" class="character-list"></div>
         <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
+      </div>
+    </div>
+
+    <!-- CHARACTERS OVERLAY -->
+    <div id="characters" class="shop-overlay">
+      <div class="shop-card">
+        <button class="shop-close" onclick="document.getElementById('characters').classList.remove('open')">✕</button>
+        <h2>👤 My Heroes</h2>
+        <p>Select which character to play as on the island.</p>
+        <div id="character-roster" class="character-list"></div>
       </div>
     </div>
 
@@ -60,10 +77,16 @@
             <button id="craft-cottage" class="craft-btn" disabled>Build</button>
           </div>
           <div class="craft-item">
-            <div style="font-size:40px;">🚧</div>
-            <b>Fence</b>
-            <small>5 🪵</small>
-            <button class="craft-btn" disabled>Soon</button>
+            <div style="font-size:40px;">🗡️</div>
+            <b>Wooden Sword</b>
+            <small>10 🪵</small>
+            <button id="craft-sword" class="craft-btn">Craft</button>
+          </div>
+          <div class="craft-item">
+            <div style="font-size:40px;">🧱</div>
+            <b>Stone Wall</b>
+            <small>5 🪨</small>
+            <button id="craft-wall" class="craft-btn">Craft</button>
           </div>
         </div>
       </div>
@@ -82,8 +105,8 @@
           <button id="btn-start" class="menu-btn primary"><span class="play-icon">▶</span> Start Game</button>
           <div class="menu-row">
             <button id="btn-shop" class="menu-btn">✨ Shop</button>
-            <button id="btn-craft" class="menu-btn">🔨 Crafting</button>
-            <button id="btn-char" class="menu-btn">👤 Characters</button>
+            <button id="btn-craft" class="menu-btn">🔨 Craft</button>
+            <button id="btn-char" class="menu-btn">👤 Heroes</button>
           </div>
         </div>
       </div>
