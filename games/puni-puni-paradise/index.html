@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#83d957">
+  <meta name="description" content="Explore a cozy hidden island, pop giant glass bubbles, collect materials and build your first little home in Puni Puni Paradise.">
+  <meta property="og:title" content="Puni Puni Paradise">
+  <meta property="og:description" content="A cozy bubble-island adventure. Explore, pop, collect and build.">
+  <title>Puni Puni Paradise — Bubblewood Isle</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">✦</div>
+        <div><strong>PUNI PUNI</strong><small>PARADISE · BUBBLEWOOD ISLE</small></div>
+      </div>
+      <div class="resources" aria-label="Resources">
+        <div class="resource"><span>🪵</span><b id="wood">0</b></div>
+        <div class="resource"><span>🪨</span><b id="stone">0</b></div>
+        <div class="resource"><span>💎</span><b id="crystal">0</b></div>
+      </div>
+    </header>
+
+    <section class="game-area">
+      <div class="island-heading">
+        <div><span class="eyebrow">A LITTLE WORLD TO DISCOVER</span><h1>Bubblewood Isle</h1></div>
+        <div class="level-pill">DAY 01 <span>☀</span></div>
+      </div>
+
+      <div class="world-frame">
+        <div class="world-window" id="worldWindow">
+          <div class="world" id="world" aria-label="Explorable island area"></div>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="world-hint" id="worldHint">Pop a nearby glass bubble to explore!</div>
+        <div class="camera-label">EXPLORING · BUBBLEWOOD ISLE</div>
+      </div>
+
+      <div class="action-row">
+        <div class="objective">
+          <span class="objective-icon">⌂</span>
+          <div><small>FIRST MISSION</small><strong id="mission">Clear 5 bubble tiles</strong></div>
+        </div>
+        <button id="buildBtn" class="build-btn" disabled>＋ Build a hut <span>🪵 5 · 🪨 2</span></button>
+      </div>
+
+      <div class="controls">
+        <div class="move-label">MOVE YOUR PUNI</div>
+        <div class="dpad" aria-label="Movement controls">
+          <button data-move="up" class="up" aria-label="Move up">▲</button>
+          <button data-move="left" class="left" aria-label="Move left">◀</button>
+          <button data-move="down" class="down" aria-label="Move down">▼</button>
+          <button data-move="right" class="right" aria-label="Move right">▶</button>
+        </div>
+        <p>Explore one step at a time. Pop the glass domes to reveal hidden resources and open new paths.</p>
+      </div>
+    </section>
+    <footer> PUNI PUNI PARADISE · EXPLORE A LITTLE, DISCOVER A LOT </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
