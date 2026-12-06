@@ -4,45 +4,32 @@ const $=id=>document.getElementById(id);
 let W=0,H=0,dpr=1,started=false,soundOn=true,toastTimer=0,frame=0;
 const tileW=138,tileH=74,cols=28,rows=28;
 
-// --- AUDIO CONTEXT FIX ---
 let audioCtx = null;
 
-// --- CHARACTER SPRITE SHEET SETUP ---
-const charSheet = new Image();
-charSheet.src = 'characters.png';
-let sheetLoaded = false;
-charSheet.onload = () => { sheetLoaded = true; };
-
+// --- CHARACTER SETUP ---
 const characters = [
-  {id:'zen',  name:'ZEN',  price:0,  col:0, row:0, color:'#2688e8'},
-  {id:'luna', name:'LUNA', price:35, col:1, row:0, color:'#2379d5'},
-  {id:'kai',  name:'KAI',  price:50, col:2, row:0, color:'#a99be8'},
-  {id:'rin',  name:'RIN',  price:75, col:3, row:0, color:'#ff3b3b'},
-  {id:'max',  name:'MAX',  price:90, col:4, row:0, color:'#ffcc00'},
-  {id:'sora', name:'SORA', price:100,col:5, row:0, color:'#ff66b2'},
-  {id:'ray',  name:'RAY',  price:120,col:0, row:1, color:'#9b30ff'},
-  {id:'mira', name:'MIRA', price:140,col:1, row:1, color:'#ff69b4'},
-  {id:'dev',  name:'DEV',  price:160,col:2, row:1, color:'#33ff33'},
-  {id:'aria', name:'ARIA', price:180,col:3, row:1, color:'#b19cd9'},
-  {id:'vex',  name:'VEX',  price:200,col:4, row:1, color:'#00bfff'},
-  {id:'noa',  name:'NOA',  price:250,col:5, row:1, color:'#ff3333'}
+  {id:'zen',  name:'ZEN',  price:0,  color:'#2688e8'},
+  {id:'luna', name:'LUNA', price:35, color:'#2379d5'}
 ];
+const charImages = {};
+characters.forEach(c => {
+  const img = new Image();
+  img.src = `images/${c.id}.png`;
+  img.onload = () => { charImages[c.id] = img; };
+});
 
-let ownedCharacters=[];
-let activeCharacter=characters[0].id;
-ownedCharacters=[activeCharacter];
+let ownedCharacters=['zen'];
+let activeCharacter='zen';
 let world=[],player={x:14,y:14,px:14,py:14,dir:'down',step:0,moving:false,moveTimer:null},inventory={wood:0,stone:0,crystal:0},hut=null;
 
-const kinds=['tree','flower','rock','crystal','bush','logs','empty'];
 function rand(x,y){let n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
-for(let y=0;y<rows;y++){world[y]=[];for(let x=0;x<cols;x++){let r=rand(x,y),kind=r<.075?'tree':r<.145?'flower':r<.195?'rock':r<.22?'crystal':r<.285?'bush':r<.32?'logs':'empty';world[y][x]={kind,covered:true,popping:false,popAt:0,popDone:false,resource:false};}}
+for(let y=0;y<rows;y++){world[y]=[];for(let x=0;x<cols;x++){let r=rand(x,y),kind=r<.075?'tree':r<.145?'flower':r<.195?'rock':r<.22?'crystal':r<.285?'bush':r<.32?'logs':'empty';world[y][x]={kind,covered:true,popping:false,popAt:0,popDone:false};}}
 
 function terrainAt(x,y){
-   const pathA = Math.abs((x+y*0.58)%9-4.5)<1.05;
-   const pathB = Math.abs((x-y*0.42+80)%11-5.5)<0.9;
-   const patch = (Math.sin(x*.31)+Math.cos(y*.27)+Math.sin((x+y)*.19))>.15;
+   const pathA = Math.abs((x+y*0.58)%9-4.5)<1.15;
+   const pathB = Math.abs((x-y*0.42+80)%11-5.5)<1.0;
    if(pathA || pathB) return 'dirt';
-   return patch ? 'grass' : 'moss';
+   return 'grass';
 }
 for(let yy=0;yy<rows;yy++) for(let xx=0;xx<cols;xx++) world[yy][xx].terrain=terrainAt(xx,yy);
 world[14][14]={kind:'empty',covered:false,terrain:'grass'};
@@ -55,21 +42,48 @@ function screen(x,y){let p=iso(x-player.x,y-player.y);return {x:W/2+p.x,y:H*.53+
 function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}}
 function roundedRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
 
+// --- THICK 3D BLOCKS & SUNKEN PATHS ---
 function tile(x,y){
  let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
- const gap=5;const diamond=[{x:p.x,y:p.y-halfH+gap},{x:p.x+halfW-gap,y:p.y},{x:p.x,y:p.y+halfH-gap},{x:p.x-halfW+gap,y:p.y}];
- const dirt=z.terrain==='dirt',moss=z.terrain==='moss';
+ const gap=3;
+ const diamond=[{x:p.x,y:p.y-halfH+gap},{x:p.x+halfW-gap,y:p.y},{x:p.x,y:p.y+halfH-gap},{x:p.x-halfW+gap,y:p.y}];
+ const dirt=z.terrain==='dirt';
+
  if(dirt){
-   polygon(diamond,'#c9b36d','#a58d4f',1.2);
-   ctx.save();ctx.globalAlpha=.24;ctx.fillStyle='#f4df9a';
-   for(let i=0;i<5;i++){let ox=(rand(x+i,y)*70)-35,oy=(rand(y,x+i)*24)-12;ctx.beginPath();ctx.ellipse(p.x+ox,p.y+oy,3,1.5,-.3,0,Math.PI*2);ctx.fill()}ctx.restore();
- }else{
-   const side= z.terrain==='moss' ? '#8d984d':'#a5a34b';
-   polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+15},{x:p.x-halfW,y:p.y+15}],side,'#8e9141');
-   polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+15},{x:p.x,y:p.y+halfH+15}], '#6d9e42','#59863b');
-   polygon(diamond,moss?'#80bd58':'#76c957',moss?'#639d48':'#4b9d4e',1.5);
-   ctx.strokeStyle='#b0ed70';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p.x-halfW+8,p.y+2);ctx.lineTo(p.x-25,p.y+halfH-4);ctx.lineTo(p.x,p.y+halfH-2);ctx.lineTo(p.x+25,p.y+halfH-4);ctx.lineTo(p.x+halfW-8,p.y+2);ctx.stroke();
+   // SUNKEN DIRT PATH
+   let dy = 12; // Push dirt down to create depth
+   const sunkenDiamond=[
+     {x:p.x,y:p.y-halfH+gap+dy},
+     {x:p.x+halfW-gap,y:p.y+dy},
+     {x:p.x,y:p.y+halfH-gap+dy},
+     {x:p.x-halfW+gap,y:p.y+dy}
+   ];
+   
+   // Dirt side walls (showing the drop)
+   polygon([{x:p.x-halfW+gap,y:p.y+dy},{x:p.x,y:p.y+halfH-gap+dy},{x:p.x,y:p.y+halfH-gap},{x:p.x-halfW+gap,y:p.y}], '#a88652', '#8c6c3d');
+   polygon([{x:p.x,y:p.y+halfH-gap+dy},{x:p.x+halfW-gap,y:p.y+dy},{x:p.x+halfW-gap,y:p.y},{x:p.x,y:p.y+halfH-gap}], '#8c6c3d', '#73552e');
+   
+   // Dirt top
+   polygon(sunkenDiamond, '#d1b078', '#b89556', 1);
+ } else {
+   // THICK 3D GRASS BLOCK
+   const depth = 22; // Thickness of the grass block
+   
+   // Left side (darker green)
+   polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}], '#6b9e46', '#588537');
+   // Right side (darkest green)
+   polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}], '#538236', '#416b28');
+   
+   // Top grass face
+   polygon(diamond, '#8cd166', '#70b04c', 1.5);
+   
+   // Scalloped edge lip
+   ctx.strokeStyle='#9ee076';ctx.lineWidth=4;ctx.beginPath();
+   ctx.moveTo(p.x-halfW+6,p.y+2);ctx.lineTo(p.x-25,p.y+halfH-4);
+   ctx.lineTo(p.x,p.y+halfH-2);ctx.lineTo(p.x+25,p.y+halfH-4);ctx.lineTo(p.x+halfW-6,p.y+2);
+   ctx.stroke();
  }
+
  if(z.covered){
    if(z.kind!=='empty') drawObject(p,z.kind,x,y);
    drawBubble(p,z);
@@ -79,97 +93,74 @@ function tile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- NEW BUBBLE ---
+// --- GLASS DOME BUBBLE ---
 function drawBubble(p, z){
-  const g = 5, hw = tileW/2, hh = tileH/2;
-  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/520) : 0;
+  const hw = tileW/2 - 8; 
+  const domeHeight = 55; 
   
-  // Swell up, then collapse
-  let scale;
-  if (!z.popping) {
-    scale = 1;
-  } else if (progress < 0.18) {
-    scale = 1 + progress * 0.9;
-  } else {
-    scale = Math.max(0, 1.16 * (1 - (progress - 0.18) / 0.82));
-  }
+  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/520) : 0;
+  let scale = z.popping ? Math.max(0.01, (1 - progress) * (1 + Math.sin(progress * Math.PI) * 0.2)) : 1;
 
   ctx.save();
-  ctx.translate(p.x, p.y);
+  ctx.translate(p.x, p.y); // Anchor exactly at center of tile
   ctx.scale(scale, scale);
 
-  const diamond = [
-    {x:0,      y:-hh+g},
-    {x:hw-g,   y:0},
-    {x:0,      y:hh-g},
-    {x:-hw+g,  y:0},
-  ];
-
-  // Glass fill
-  ctx.save();
-  ctx.shadowColor = '#dfffff99';
-  ctx.shadowBlur = 12;
-  polygon(diamond, 'rgba(220,255,255,0.35)', null);
-  ctx.restore();
-
-  // Rim
-  polygon(diamond, 'rgba(0,0,0,0)', '#eaffffbd', 3);
-
-  // Glossy highlight
+  // 1. The Dome Base (perfect hemisphere)
   ctx.beginPath();
-  ctx.ellipse(-hw*0.22, -hh*0.35, hw*0.28, hh*0.22, -0.5, 0, Math.PI*2);
-  ctx.fillStyle = '#ffffff9c';
+  ctx.ellipse(0, 0, hw, domeHeight, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(hw, 0);
+  ctx.ellipse(0, 0, hw, domeHeight * 0.3, 0, 0, Math.PI, true);
+  ctx.lineTo(-hw, 0);
+  ctx.closePath();
+
+  // Glass Fill
+  const glassGrad = ctx.createLinearGradient(-hw, -domeHeight, hw, 0);
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.2)');
+  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.4)');
+  ctx.fillStyle = glassGrad;
   ctx.fill();
 
-  // Bottom inner glow
-  ctx.beginPath();
-  ctx.ellipse(0, hh*0.45, hw*0.55, hh*0.18, 0, 0, Math.PI*2);
-  ctx.strokeStyle = '#cfffff77';
-  ctx.lineWidth = 2;
+  // 2. Thick White Rim
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Rainbow glitter on top
+  // 3. Bright Glossy Highlight
+  ctx.beginPath();
+  ctx.ellipse(-hw*0.4, -domeHeight*0.5, hw*0.25, domeHeight*0.2, -0.5, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.fill();
+
+  // 4. Rainbow Glitter
   if (!z.popping) {
     const t = performance.now() * 0.001;
-    const glitterCount = 9;
-    for (let i = 0; i < glitterCount; i++){
+    for (let i = 0; i < 8; i++){
       const seed = i * 12.9898 + 78.233;
       const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1);
       const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
 
-      const gx = (rx1 - 0.5) * (hw - 16);
-      const gy = -hh * 0.15 - ry1 * (hh * 0.55);
+      const gx = (rx1 - 0.5) * hw * 1.5;
+      const gy = -ry1 * domeHeight * 0.9;
 
       const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
       const hue = (t * 60 + i * 40) % 360;
-      const size = 1.5 + tw * 2;
 
       ctx.save();
-      ctx.globalAlpha = 0.35 + tw * 0.55;
-      ctx.fillStyle = `hsl(${hue}, 100%, 75%)`;
+      ctx.globalAlpha = 0.4 + tw * 0.6;
+      ctx.fillStyle = `hsl(${hue}, 100%, 80%)`;
       ctx.beginPath();
-      ctx.arc(gx, gy, size, 0, Math.PI*2);
+      ctx.arc(gx, gy, 1.5 + tw * 1.5, 0, Math.PI*2);
       ctx.fill();
-      
-      if (tw > 0.8){
-        ctx.strokeStyle = `hsl(${hue}, 100%, 90%)`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(gx - size*2, gy); ctx.lineTo(gx + size*2, gy);
-        ctx.moveTo(gx, gy - size*2); ctx.lineTo(gx, gy + size*2);
-        ctx.stroke();
-      }
       ctx.restore();
     }
   }
   ctx.restore();
 }
 
-// --- NEW POP BURST ---
 function drawPopBurst(p, z){
   const t = Math.min(1, (performance.now() - z.popAt) / 520);
 
-  // Shockwave ring
   const ringR = 8 + t * 52;
   ctx.save();
   ctx.globalAlpha = (1 - t) * 0.9;
@@ -180,7 +171,6 @@ function drawPopBurst(p, z){
   ctx.stroke();
   ctx.restore();
 
-  // Particles
   const N = 16;
   for (let i = 0; i < N; i++){
     const a = (i / N) * Math.PI * 2;
@@ -198,15 +188,6 @@ function drawPopBurst(p, z){
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI*2);
     ctx.fill();
-    
-    if (i % 3 === 0 && t < 0.6){
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(px - r*2, py); ctx.lineTo(px + r*2, py);
-      ctx.moveTo(px, py - r*2); ctx.lineTo(px, py + r*2);
-      ctx.stroke();
-    }
     ctx.restore();
   }
 }
@@ -222,31 +203,34 @@ function drawObject(p,kind,x,y){
   ctx.restore();
 }
 
-// --- NEW CHARACTER SPRITE RENDER ---
+// --- HUGE CHARACTER WITH SHADOW ---
 function drawCharacter(){
   const style = characters.find(c => c.id === activeCharacter) || characters[0];
   let p = screen(player.x, player.y);
-  let bob = player.moving ? Math.abs(Math.sin(player.step))*2 : Math.sin(frame*.05)*1.5;
+  let bob = player.moving ? Math.abs(Math.sin(player.step))*3 : Math.sin(frame*.05)*1.5;
   
   ctx.save();
-  ctx.translate(p.x, p.y - 42 - bob);
+  // Shift up so feet are centered on the tile
+  ctx.translate(p.x, p.y - 20 - bob); 
   
-  // Shadow
-  ctx.fillStyle = '#315b3b55';
+  // Soft drop shadow (like the picture)
+  ctx.fillStyle = 'rgba(30, 50, 30, 0.3)';
   ctx.beginPath(); 
-  ctx.ellipse(0, 43, 24, 9, 0, 0, Math.PI*2); 
+  ctx.ellipse(0, 22, 28, 10, 0, 0, Math.PI*2); 
+  ctx.fill();
+  ctx.fillStyle = 'rgba(30, 50, 30, 0.15)';
+  ctx.beginPath(); 
+  ctx.ellipse(0, 24, 16, 6, 0, 0, Math.PI*2); 
   ctx.fill();
   
-  if (sheetLoaded) {
-    const sw = 210; // Width of crop in source image
-    const sh = 280; // Height of crop in source image
-    const sx = style.col * 278 + 35; // X position in source
-    const sy = style.row * 420 + 60; // Y position in source
+  const img = charImages[style.id];
+  if (img) {
+    // HUGE: Almost 2.5 blocks tall (tile height is 74)
+    const dw = 160; 
+    const dh = 190; 
     
-    const dw = 105; 
-    const dh = 140;
-    
-    ctx.drawImage(charSheet, sx, sy, sw, sh, -dw/2, 43-dh, dw, dh);
+    // Draw anchored at the feet
+    ctx.drawImage(img, -dw/2, 22-dh, dw, dh);
   } else {
     ctx.fillStyle = style.color;
     ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI*2); ctx.fill();
@@ -261,7 +245,7 @@ function draw(){
   ctx.fillStyle='#b9a56a';ctx.globalAlpha=.16;ctx.fillRect(0,H*.36,W,H*.64);ctx.globalAlpha=1;
   ctx.fillStyle='#fff9';for(let i=0;i<5;i++){let x=(i*239+frame*.12)%(W+100)-50;ctx.beginPath();ctx.arc(x,100+(i%2)*45,18,0,Math.PI*2);ctx.arc(x+18,96+(i%2)*45,24,0,Math.PI*2);ctx.fill()}
   let visible=Math.ceil(Math.max(W/tileW,H/tileH)*1.1)+2;
-  for(let sum=0;sum<visible*2;sum++){for(let dx=-visible;dx<=visible;dx++){let dy=sum-visible-dx;let x=Math.round(player.x)+dx,y=Math.round(player.y)+dy;if(x>=0&&y>=0&&x<cols&&y<rows){let p=screen(x,y);if(p.x>-tileW&&p.x<W+tileW&&p.y>-tileH*2&&p.y<H+tileH*2)tile(x,y)}}}
+  for(let sum=0;sum<visible*2;sum++){for(let dx=-visible;dx<=visible;dx++){let dy=sum-visible-dx;let x=Math.round(player.x)+dx,y=Math.round(player.y)+dy;if(x>=0&&y>=0&&x<cols&&y<rows){let p=screen(x,y);if(p.x>-tileW&&p.x<W+tileW&&p.y>-tileH*3&&p.y<H+tileH*2)tile(x,y)}}}
   drawHut();drawCharacter();frame++;requestAnimationFrame(draw);
 }
 
@@ -290,14 +274,9 @@ function renderShop(){
   const card=document.createElement('div');
   card.className='character-card';
   
-  const bgX = (c.col / 5) * 100;
-  const bgY = (c.row) * 100;
-  
   card.innerHTML = `
     <div class="character-avatar" style="
-      background-image: url('characters.png'); 
-      background-position: ${bgX}% ${bgY}%; 
-      background-size: 600% 200%;
+      background-image: url('images/${c.id}.png'); 
     "></div>
     <b>${c.name}</b>
     <small>${active?'Currently selected':owned?'Unlocked':'💎 '+c.price+' diamonds'}</small>
