@@ -14,6 +14,7 @@ const imgTree = new Image(); imgTree.src = 'images/tree.png';
 const imgFruit = new Image(); imgFruit.src = 'images/fruit.png';
 const imgStaff = new Image(); imgStaff.src = 'images/staff.png';
 const imgSword = new Image(); imgSword.src = 'images/sword.png';
+const imgPortal = new Image(); imgPortal.src = 'images/dungeon_portal.png';
 
 const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
@@ -35,7 +36,7 @@ characters.forEach(c => {
 let timeOfDay = 0; 
 let isSleeping = false;
 let screenShake = 0;
-let pendingTarget = null; // For auto-walking
+let pendingTarget = null; 
 
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
@@ -176,6 +177,10 @@ function drawStructures(){
       ctx.save(); ctx.translate(p.x, p.y - 15); 
       if (imgChest.complete && imgChest.naturalWidth > 0) ctx.drawImage(imgChest, -30, -40, 60, 60);
       ctx.restore();
+    } else if (s.type === 'portal') {
+      ctx.save(); ctx.translate(p.x, p.y - 30);
+      if (imgPortal.complete && imgPortal.naturalWidth > 0) ctx.drawImage(imgPortal, -110, -160, 220, 220);
+      ctx.restore();
     }
   });
 }
@@ -186,17 +191,16 @@ function drawCharacter(){
   
   // SNAPPY MOVEMENT + AUTO-WALK
   if (player.walkProgress < 1) { 
-    player.walkProgress += 0.15; // Fast and responsive
+    player.walkProgress += 0.15; 
     if (player.walkProgress >= 1) { 
       player.walkProgress = 1; 
       player.x = player.targetX; 
       player.y = player.targetY; 
       player.moving = false; 
       
-      // Auto-walk logic: take the next step
       if (pendingTarget) {
         if (player.x === pendingTarget.x && player.y === pendingTarget.y) {
-          pendingTarget = null; // Arrived!
+          pendingTarget = null; 
         } else {
           let dx = pendingTarget.x - player.x;
           let dy = pendingTarget.y - player.y;
@@ -210,7 +214,6 @@ function drawCharacter(){
   const curX = player.px + (player.targetX - player.px) * player.walkProgress; 
   const curY = player.py + (player.targetY - player.py) * player.walkProgress;
   let p = screen(curX, curY); 
-  
   let bob = player.moving ? -Math.abs(Math.sin(player.walkProgress * Math.PI)) * 12 : Math.sin(frame * 0.05) * 2;
 
   let feetScreenPos = screen(curX, curY);
@@ -254,15 +257,12 @@ function move(dx,dy){
   player.targetX = nx; player.targetY = ny; 
   player.walkProgress = 0; player.moving = true;
   
-  // POP IMMEDIATELY ON STEP
-  if(world[ny][nx].covered && !world[ny][nx].popping) {
-    popAt(nx, ny);
-  }
+  if(world[ny][nx].covered && !world[ny][nx].popping) popAt(nx, ny);
 }
 
 function isStructureAt(nx, ny) {
   return data.structures.some(s => {
-    if (s.type === 'cottage') return (nx === s.x || nx === s.x + 1) && (ny === s.y || ny === s.y + 1);
+    if (s.type === 'cottage' || s.type === 'portal') return (nx === s.x || nx === s.x + 1) && (ny === s.y || ny === s.y + 1);
     return s.x === nx && s.y === ny;
   });
 }
@@ -280,7 +280,6 @@ function popAt(x,y){
   },500);
 }
 
-// --- CLICK LOGIC (Auto-walk to bubble) ---
 canvas.addEventListener('pointerdown',e=>{
   if(isSleeping) return;
   let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
@@ -298,16 +297,14 @@ canvas.addEventListener('pointerdown',e=>{
     
     if(world[best.y][best.x].covered){
       pendingTarget = {x: best.x, y: best.y};
-      if(Math.abs(dx)+Math.abs(dy) <= 1) {
-        move(dx, dy); 
-      } else {
+      if(Math.abs(dx)+Math.abs(dy) <= 1) move(dx, dy); 
+      else {
         if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
         else move(0, Math.sign(dy));
       }
     } 
     else if(Math.abs(dx)+Math.abs(dy)===1){
-      pendingTarget = null; 
-      move(dx,dy);
+      pendingTarget = null; move(dx,dy);
     }
   }
 });
@@ -333,6 +330,7 @@ $('craft-shield').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.sto
 $('craft-cottage').onclick=()=>{ if(data.inventory.wood>=20 && data.inventory.stone>=8){ if (isStructureAt(player.x, player.y)) { toast('Not enough space!'); return; } data.inventory.wood-=20; data.inventory.stone-=8; data.structures.push({type:'cottage', x:player.x, y:player.y}); toast('🏡 Cottage built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-chest').onclick=()=>{ if(data.inventory.wood>=15 && data.inventory.stone>=5){ data.inventory.wood-=15; data.inventory.stone-=5; data.structures.push({type:'chest', x:player.x, y:player.y}); toast('🧰 Chest built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-wall').onclick=()=>{ if(data.inventory.stone>=5){ data.inventory.stone-=5; data.placedWalls.push({x:player.x, y:player.y}); toast('🧱 Wall built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
+$('craft-portal').onclick=()=>{ if(data.inventory.wood>=50 && data.inventory.stone>=30 && data.inventory.crystal>=10){ if (isStructureAt(player.x, player.y)) { toast('Not enough space!'); return; } data.inventory.wood-=50; data.inventory.stone-=30; data.inventory.crystal-=10; data.structures.push({type:'portal', x:player.x, y:player.y}); toast('🌑 Dungeon Portal built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 
 window.buyChar = (id, price) => {
   if(data.inventory.crystal >= price) { data.inventory.crystal -= price; data.ownedCharacters.push(id); data.activeCharacter = id; toast('Unlocked!'); updateUI(); saveData(); $('btn-shop').click(); } else { toast('Not enough diamonds!'); }
@@ -342,7 +340,11 @@ document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});
 
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
-function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; }
+function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; 
+  // Show enter dungeon button if near portal
+  let nearPortal = data.structures.some(s => s.type === 'portal' && Math.abs(s.x - player.x) <= 2 && Math.abs(s.y - player.y) <= 2);
+  $('btn-enter-dungeon').style.display = nearPortal ? 'block' : 'none';
+}
 
 function draw(){
   ctx.clearRect(0,0,W,H);
@@ -386,9 +388,11 @@ function draw(){
   
   let icon = $('sky-indicator'); if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄'; 
   
+  updateUI(); // Update button visibility continuously
   frame++; requestAnimationFrame(draw);
 }
 
+$('btn-enter-dungeon').onclick = () => { $('panel-floor').classList.add('open'); };
 updateUI();
 draw();
 })();
