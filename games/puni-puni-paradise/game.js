@@ -36,7 +36,7 @@ characters.forEach(c => {
 let timeOfDay = 0; 
 let isSleeping = false;
 let screenShake = 0;
-let pendingTarget = null; 
+let moveCooldown = 0;
 
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
@@ -60,7 +60,7 @@ function loadData() {
 function saveData() { localStorage.setItem('puniPuniSave', JSON.stringify(data)); }
 loadData();
 
-let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
+let player={x:14,y:15,dir:'down'};
 
 // --- MAP INIT ---
 let world=[];
@@ -189,34 +189,12 @@ function drawCharacter(){
   const styleId = data.activeCharacter;
   const images = charImages[styleId];
   
-  // SNAPPY MOVEMENT + AUTO-WALK
-  if (player.walkProgress < 1) { 
-    player.walkProgress += 0.15; 
-    if (player.walkProgress >= 1) { 
-      player.walkProgress = 1; 
-      player.x = player.targetX; 
-      player.y = player.targetY; 
-      player.moving = false; 
-      
-      if (pendingTarget) {
-        if (player.x === pendingTarget.x && player.y === pendingTarget.y) {
-          pendingTarget = null; 
-        } else {
-          let dx = pendingTarget.x - player.x;
-          let dy = pendingTarget.y - player.y;
-          if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
-          else move(0, Math.sign(dy));
-        }
-      }
-    } 
-  }
+  if (moveCooldown > 0) moveCooldown--;
+  let bob = moveCooldown > 0 ? -Math.sin((moveCooldown / 10) * Math.PI) * 12 : Math.sin(frame * 0.05) * 2;
 
-  const curX = player.px + (player.targetX - player.px) * player.walkProgress; 
-  const curY = player.py + (player.targetY - player.py) * player.walkProgress;
-  let p = screen(curX, curY); 
-  let bob = player.moving ? -Math.abs(Math.sin(player.walkProgress * Math.PI)) * 12 : Math.sin(frame * 0.05) * 2;
-
-  let feetScreenPos = screen(curX, curY);
+  let p = screen(player.x, player.y); 
+  let feetScreenPos = screen(player.x, player.y);
+  
   ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); 
   let shadowScale = 1 - (bob * -0.02); ctx.scale(shadowScale, shadowScale);
   ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(0, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill(); 
@@ -225,8 +203,8 @@ function drawCharacter(){
   ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
   let currentImg = images.idle;
   
-  if (player.moving && images.walk.length === 4) {
-    let frameIndex = Math.floor(player.walkProgress * 4); if (frameIndex > 3) frameIndex = 3;
+  if (moveCooldown > 0 && images.walk.length === 4) {
+    let frameIndex = Math.floor(((10 - moveCooldown) / 10) * 4); if (frameIndex > 3) frameIndex = 3;
     if (images.walk[frameIndex] && images.walk[frameIndex].complete) currentImg = images.walk[frameIndex];
   }
 
@@ -244,19 +222,19 @@ function drawCharacter(){
 
 // --- INTERACTION ---
 function move(dx,dy){
-  if(player.walkProgress < 0.8 || isSleeping) return; 
-  let nx = player.targetX + dx; 
-  let ny = player.targetY + dy;
+  if(isSleeping) return; 
+  let nx = player.x + dx; 
+  let ny = player.y + dy;
   
   if(nx<0||ny<0||nx>=cols||ny>=rows)return;
   if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
   if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
   
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
-  player.px = player.x; player.py = player.y; 
-  player.targetX = nx; player.targetY = ny; 
-  player.walkProgress = 0; player.moving = true;
+  player.x = nx; player.y = ny;
+  moveCooldown = 10; 
   
+  // Pop bubble immediately on this new tile
   if(world[ny][nx].covered && !world[ny][nx].popping) popAt(nx, ny);
 }
 
@@ -295,16 +273,13 @@ canvas.addEventListener('pointerdown',e=>{
   if(best && bd<85){
     let dx=best.x-player.x, dy=best.y-player.y;
     
-    if(world[best.y][best.x].covered){
-      pendingTarget = {x: best.x, y: best.y};
-      if(Math.abs(dx)+Math.abs(dy) <= 1) move(dx, dy); 
-      else {
-        if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
-        else move(0, Math.sign(dy));
-      }
+    // If clicking a bubble, pop it instantly from a distance
+    if(world[best.y][best.x].covered && !world[best.y][best.x].popping){
+      popAt(best.x, best.y);
     } 
+    // If clicking adjacent empty ground, step there
     else if(Math.abs(dx)+Math.abs(dy)===1){
-      pendingTarget = null; move(dx,dy);
+      move(dx,dy);
     }
   }
 });
@@ -341,7 +316,6 @@ addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].incl
 
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
 function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; 
-  // Show enter dungeon button if near portal
   let nearPortal = data.structures.some(s => s.type === 'portal' && Math.abs(s.x - player.x) <= 2 && Math.abs(s.y - player.y) <= 2);
   $('btn-enter-dungeon').style.display = nearPortal ? 'block' : 'none';
 }
@@ -388,7 +362,7 @@ function draw(){
   
   let icon = $('sky-indicator'); if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄'; 
   
-  updateUI(); // Update button visibility continuously
+  updateUI();
   frame++; requestAnimationFrame(draw);
 }
 
