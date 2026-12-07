@@ -10,6 +10,10 @@ const imgStone = new Image(); imgStone.src = 'images/stone.png';
 const imgDiamond = new Image(); imgDiamond.src = 'images/diamond.png';
 const imgCottage = new Image(); imgCottage.src = 'images/cottage.png';
 const imgChest = new Image(); imgChest.src = 'images/chest.png';
+const imgTree = new Image(); imgTree.src = 'images/tree.png';
+const imgStaff = new Image(); imgStaff.src = 'images/staff.png';
+const imgSword = new Image(); imgSword.src = 'images/sword.png';
+const imgFruit = new Image(); imgFruit.src = 'images/fruit.png';
 
 const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
@@ -107,7 +111,7 @@ function drawMapTile(x,y){
 }
 
 function drawBubble(p, z){
-  const radius = tileW/2 - 35; // SMALLER BUBBLES
+  const radius = tileW/2 - 35; 
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
   let scaleX = 1, scaleY = 1;
   if (z.popping) {
@@ -145,25 +149,18 @@ function drawObject(p,kind,x,y){
   let bob=Math.sin(frame*.045+x+y)*3;
   ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
   
-  if(kind==='tree'){ 
-    ctx.fillStyle='#8b623e'; ctx.fillRect(-8, -30, 16, 40);
-    ctx.fillStyle='#267e4a'; ctx.beginPath(); ctx.arc(0, -40, 28, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle='#39a95e'; ctx.beginPath(); ctx.arc(-10, -50, 20, 0, Math.PI*2); ctx.arc(10, -52, 18, 0, Math.PI*2); ctx.fill();
-  }
+  const drawImg = (img, w, h) => { if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -w/2, -h/2, w, h); };
+  
+  if(kind==='tree') { drawImg(imgTree, 80, 80); }
   if(kind==='flower'){ 
     ctx.fillStyle='#fff9e8'; for(let a=0;a<5;a++){ let an=a*Math.PI*2/5; ctx.beginPath(); ctx.arc(Math.cos(an)*8, Math.sin(an)*8, 6, 0, Math.PI*2); ctx.fill(); } 
     ctx.fillStyle='#f5c94d'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI*2); ctx.fill(); 
   }
+  if(kind==='logs') drawImg(imgWood, 60, 60);
+  if(kind==='rock') drawImg(imgStone, 60, 60);
+  if(kind==='crystal') drawImg(imgDiamond, 60, 60);
+  if(kind==='fruit') drawImg(imgFruit, 60, 60);
   
-  // Use Custom Images
-  const drawImg = (img, w, h) => { if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -w/2, -h/2, w, h); };
-  
-  if(kind==='logs' || kind==='rock' || kind==='fruit' || kind==='crystal') {
-    if(kind==='logs') drawImg(imgWood, 60, 60);
-    if(kind==='rock') drawImg(imgStone, 60, 60);
-    if(kind==='crystal') drawImg(imgDiamond, 60, 60);
-    if(kind==='fruit') drawImg(imgDiamond, 60, 60); // Fallback to diamond if apple missing
-  }
   ctx.restore();
 }
 
@@ -171,8 +168,9 @@ function drawStructures(){
   data.structures.forEach(s => {
     let p = screen(s.x, s.y);
     if (s.type === 'cottage') {
-      ctx.save(); ctx.translate(p.x, p.y - 34);
-      if (imgCottage.complete && imgCottage.naturalWidth > 0) ctx.drawImage(imgCottage, -70, -100, 140, 140);
+      // Cottage is 2x2. We anchor at bottom-left (s.x, s.y)
+      ctx.save(); ctx.translate(p.x, p.y - 30);
+      if (imgCottage.complete && imgCottage.naturalWidth > 0) ctx.drawImage(imgCottage, -110, -160, 220, 220);
       ctx.restore();
     } else if (s.type === 'chest') {
       ctx.save(); ctx.translate(p.x, p.y - 15); 
@@ -332,22 +330,15 @@ function draw(){
     if (timeOfDay > 0.6 && timeOfDay < 0.62) {
       isSleeping = true; $('sleep-overlay').style.display = 'flex';
       setTimeout(() => {
-        // Refresh Map (Only 60% bubbles to not clutter)
         for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) { 
           let z = world[y][x]; 
           if (z.kind === 'flower') continue; 
           let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r); 
           let kind='empty'; 
-          if(r<0.08) kind='tree'; 
-          else if(r<0.15) kind='logs'; 
-          else if(r<0.20) kind='rock'; 
-          else if(r<0.24) kind='fruit'; 
-          else if(r<0.26) kind='crystal'; 
-          // Only cover with bubble if r is between 0.25 and 0.65
+          if(r<0.08) kind='tree'; else if(r<0.15) kind='logs'; else if(r<0.20) kind='rock'; else if(r<0.24) kind='fruit'; else if(r<0.26) kind='crystal'; 
           else if(r < 0.65) kind='empty'; 
-          
           z.kind = kind; 
-          z.covered = (kind !== 'empty'); // Only cover if it's not empty
+          z.covered = (kind !== 'empty'); 
         }
         let home = data.structures.find(s => s.type === 'cottage'); if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; }
         timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!');
@@ -389,12 +380,23 @@ function popAt(x,y){
   },500);
 }
 
+// Helper to check if a tile is occupied by a structure (for the 2x2 cottage)
+function isStructureAt(nx, ny) {
+  return data.structures.some(s => {
+    if (s.type === 'cottage') {
+      // Cottage spans (s.x, s.y), (s.x+1, s.y), (s.x, s.y+1), (s.x+1, s.y+1)
+      return (nx === s.x || nx === s.x + 1) && (ny === s.y || ny === s.y + 1);
+    }
+    return s.x === nx && s.y === ny;
+  });
+}
+
 function move(dx,dy){
   if(player.walkProgress < 1 || isSleeping) return;
   let nx=player.x+dx,ny=player.y+dy; if(nx<0||ny<0||nx>=cols||ny>=rows)return;
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
   if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
-  if (data.structures.some(s => s.x === nx && s.y === ny)) { toast('🚧 Blocked!'); return; }
+  if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
   if(world[ny][nx].covered){popAt(nx,ny);return}
   player.px = player.x; player.py = player.y; player.targetX = nx; player.targetY = ny; player.walkProgress = 0; player.moving = true;
 }
@@ -414,7 +416,10 @@ $('btn-shield').onclick=()=>{ if (shieldCooldown <= 0) { shieldActive = 180; shi
 $('craft-staff').onclick=()=>{ if(data.inventory.wood>=10 && !data.hasStaff){ data.inventory.wood-=10; data.hasStaff=true; toast('🪄 Staff crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-sword').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasSword){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasSword=true; toast('🗡️ Sword crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-shield').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasShield){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasShield=true; toast('🛡️ Shield crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
-$('craft-cottage').onclick=()=>{ if(data.inventory.wood>=20 && data.inventory.stone>=8){ data.inventory.wood-=20; data.inventory.stone-=8; data.structures.push({type:'cottage', x:player.x, y:player.y}); toast('🏡 Cottage built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
+$('craft-cottage').onclick=()=>{ if(data.inventory.wood>=20 && data.inventory.stone>=8){ 
+  // Check 2x2 space is clear
+  if (isStructureAt(player.x, player.y) || isStructureAt(player.x+1, player.y) || isStructureAt(player.x, player.y-1) || isStructureAt(player.x+1, player.y-1)) { toast('Not enough space!'); return; }
+  data.inventory.wood-=20; data.inventory.stone-=8; data.structures.push({type:'cottage', x:player.x, y:player.y}); toast('🏡 Cottage built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-chest').onclick=()=>{ if(data.inventory.wood>=15 && data.inventory.stone>=5){ data.inventory.wood-=15; data.inventory.stone-=5; data.structures.push({type:'chest', x:player.x, y:player.y}); toast('🧰 Chest built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-wall').onclick=()=>{ if(data.inventory.stone>=5){ data.inventory.stone-=5; data.placedWalls.push({x:player.x, y:player.y}); toast('🧱 Wall built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 
@@ -425,7 +430,33 @@ window.buyChar = (id, price) => {
 
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});
-canvas.addEventListener('pointerdown',e=>{if(gameState!=='HUB' || isSleeping)return;let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;let best=null,bd=Infinity;for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let p=screen(x,y),d=Math.hypot((mx-p.x)/1.2,my-(p.y-12));if(d<bd){bd=d;best={x,y}}}if(best&&bd<85){let dx=best.x-player.x,dy=best.y-player.y;if(world[best.y][best.x].covered)popAt(best.x,best.y);else if(Math.abs(dx)+Math.abs(dy)===1)move(dx,dy)}});
+
+// --- UPDATED CLICK LOGIC (Auto-walk if bubble, step-by-step if empty) ---
+canvas.addEventListener('pointerdown',e=>{
+  if(gameState!=='HUB' || isSleeping)return;
+  let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  let best=null,bd=Infinity;
+  
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+      let p=screen(x,y),d=Math.hypot((mx-p.x)/1.2,my-(p.y-12));
+      if(d<bd){bd=d;best={x,y}}
+    }
+  }
+  
+  if(best && bd<85){
+    let dx=best.x-player.x, dy=best.y-player.y;
+    
+    // 1. If the clicked tile has a bubble, pop it
+    if(world[best.y][best.x].covered){
+      popAt(best.x, best.y);
+    } 
+    // 2. If the clicked tile is empty, only move if it's adjacent
+    else if(Math.abs(dx)+Math.abs(dy)===1){
+      move(dx,dy);
+    }
+  }
+});
 
 updateUI();
 draw();
