@@ -4,14 +4,27 @@ const $=id=>document.getElementById(id);
 let W=0,H=0,dpr=1,soundOn=true,toastTimer=0,frame=0;
 const tileW=180,tileH=96,cols=28,rows=28;
 
-// --- GLOBAL STATE ---
+// --- IMAGE LOADING ---
+const imgWood = new Image(); imgWood.src = 'images/wood.png';
+const imgStone = new Image(); imgStone.src = 'images/stone.png';
+const imgDiamond = new Image(); imgDiamond.src = 'images/diamond.png';
+const imgCottage = new Image(); imgCottage.src = 'images/cottage.png';
+const imgChest = new Image(); imgChest.src = 'images/chest.png';
+
+const characters = [
+  {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
+  {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
+];
+const charImages = {};
+characters.forEach(c => { const img = new Image(); img.src = `images/${c.id}.png`; img.onload = () => { charImages[c.id] = img; }; });
+
+// --- STATE ---
 let gameState = 'HUB'; 
 let timeOfDay = 0; 
 let isSleeping = false;
 let dungeonSpawnTimer = 0;
 let screenShake = 0;
 
-// --- SAVE DATA ---
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
   hasStaff: false, hasSword: false, hasShield: false,
@@ -33,17 +46,6 @@ function loadData() {
 }
 function saveData() { localStorage.setItem('puniPuniSave', JSON.stringify(data)); }
 loadData();
-
-const characters = [
-  {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
-  {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
-];
-const charImages = {};
-characters.forEach(c => {
-  const img = new Image();
-  img.src = `images/${c.id}.png`; 
-  img.onload = () => { charImages[c.id] = img; };
-});
 
 let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
 
@@ -74,7 +76,6 @@ function iso(x,y){return {x:(x-y)*tileW/2,y:(x+y)*tileH/2}}
 function screen(x,y){let p=iso(x-player.x,y-player.y);return {x:W/2+p.x,y:H*.53+p.y}}
 function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}}
 
-// --- DRAWING UTILS ---
 function drawMapTile(x,y){
  let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
  const gap=1; 
@@ -97,9 +98,7 @@ function drawMapTile(x,y){
  }
 
  if(z.covered){
-   // Draw item first (so it's inside the bubble)
    if(z.kind !== 'empty') drawObject(p, z.kind, x, y);
-   // Then draw the bubble glass over it
    drawBubble(p,z);
    if(z.popping) drawPopBurst(p,z);
    return;
@@ -107,67 +106,26 @@ function drawMapTile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- DOME BUBBLE WITH GLITTER ---
 function drawBubble(p, z){
-  const radius = tileW/2 - 25; 
+  const radius = tileW/2 - 35; // SMALLER BUBBLES
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
   let scaleX = 1, scaleY = 1;
   if (z.popping) {
     if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
     else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
   }
-  
-  ctx.save(); 
-  ctx.translate(p.x, p.y - radius*0.5); 
-  ctx.scale(scaleX, scaleY);
-
-  // Glass Dome
-  ctx.beginPath(); 
-  ctx.arc(0, 0, radius, Math.PI, 0); 
-  ctx.lineTo(radius, radius*0.4); 
-  ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); 
-  ctx.lineTo(-radius, 0); 
-  ctx.closePath();
-  
-  // Semi-transparent glass fill
+  ctx.save(); ctx.translate(p.x, p.y - radius*0.5); ctx.scale(scaleX, scaleY);
+  ctx.beginPath(); ctx.arc(0, 0, radius, Math.PI, 0); ctx.lineTo(radius, radius*0.4); ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); ctx.lineTo(-radius, 0); ctx.closePath();
   const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)'); 
-  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); 
-  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
-  ctx.fillStyle = glassGrad; 
-  ctx.fill(); 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; 
-  ctx.lineWidth = 3; 
-  ctx.stroke();
-
-  // Highlight
-  if (!z.popping) { 
-    ctx.beginPath(); 
-    ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; 
-    ctx.fill(); 
-    
-    // RAINBOW GLITTER
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.4)'); glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
+  ctx.fillStyle = glassGrad; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 3; ctx.stroke();
+  if (!z.popping) {
+    ctx.beginPath(); ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill();
     const t = performance.now() * 0.001;
     for (let i = 0; i < 6; i++){
-      const seed = i * 12.9898 + 78.233; 
-      const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); 
-      const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
-      
-      // Position glitter inside the dome
-      const gx = (rx1 - 0.5) * radius * 1.5; 
-      const gy = -ry1 * radius * 0.8; 
-      
-      const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); 
-      const hue = (t * 100 + i * 60) % 360;
-      
-      ctx.save(); 
-      ctx.globalAlpha = 0.3 + tw * 0.7; 
-      ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; 
-      ctx.beginPath(); 
-      ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); 
-      ctx.fill(); 
-      ctx.restore();
+      const seed = i * 12.9898 + 78.233; const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
+      const gx = (rx1 - 0.5) * radius * 1.5; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
+      ctx.save(); ctx.globalAlpha = 0.4 + tw * 0.6; ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; ctx.beginPath(); ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); ctx.fill(); ctx.restore();
     }
   }
   ctx.restore();
@@ -177,26 +135,35 @@ function drawPopBurst(p, z){
   const t = Math.min(1, (performance.now() - z.popAt) / 500); if (t >= 1) return;
   const N = 30; 
   for (let i = 0; i < N; i++){
-    const a = (i / N) * Math.PI * 2; 
-    const speed = 60 + Math.random() * 100; 
-    const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 50; 
-    const px = p.x + vx * t; const py = p.y - 40 + vy * t + 120 * t * t; 
-    const r = (1 - t) * 5 + 1; const hue = (i * 15 + t * 300) % 360;
-    ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = `hsl(${hue}, 100%, 75%)`; 
-    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill();
-    ctx.restore();
+    const a = (i / N) * Math.PI * 2; const speed = 60 + Math.random() * 100; const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 50; const px = p.x + vx * t; const py = p.y - 40 + vy * t + 120 * t * t; const r = (1 - t) * 5 + 1; const hue = (i * 15 + t * 300) % 360;
+    ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = `hsl(${hue}, 100%, 75%)`; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill(); ctx.restore();
   }
 }
 
+// --- DRAW CUSTOM IMAGES ---
 function drawObject(p,kind,x,y){
   let bob=Math.sin(frame*.045+x+y)*3;
-  ctx.save(); ctx.translate(p.x, p.y - 25 + bob); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 4;
-  if(kind==='tree'){ ctx.font = '65px Arial'; ctx.fillText('🌳', 0, -15); }
-  if(kind==='flower'){ ctx.font = '35px Arial'; ctx.shadowBlur = 0; ctx.fillText('🌼', 0, 5); }
-  if(kind==='logs'){ ctx.font = '55px Arial'; ctx.fillText('🪵', 0, -5); }
-  if(kind==='rock'){ ctx.fillStyle='#bdc3c7'; ctx.strokeStyle='#7f8c8d'; ctx.lineWidth=3; ctx.beginPath(); ctx.rect(-25, -15, 50, 20); ctx.fill(); ctx.stroke(); ctx.fillStyle='#95a5a6'; ctx.fillRect(-25, 5, 50, 10); ctx.strokeRect(-25, 5, 50, 10); }
-  if(kind==='fruit'){ ctx.font = '45px Arial'; ctx.fillText('🍎', 0, 0); }
-  if(kind==='crystal'){ ctx.font = '55px Arial'; ctx.fillText('💎', 0, -5); }
+  ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
+  
+  if(kind==='tree'){ 
+    ctx.fillStyle='#8b623e'; ctx.fillRect(-8, -30, 16, 40);
+    ctx.fillStyle='#267e4a'; ctx.beginPath(); ctx.arc(0, -40, 28, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#39a95e'; ctx.beginPath(); ctx.arc(-10, -50, 20, 0, Math.PI*2); ctx.arc(10, -52, 18, 0, Math.PI*2); ctx.fill();
+  }
+  if(kind==='flower'){ 
+    ctx.fillStyle='#fff9e8'; for(let a=0;a<5;a++){ let an=a*Math.PI*2/5; ctx.beginPath(); ctx.arc(Math.cos(an)*8, Math.sin(an)*8, 6, 0, Math.PI*2); ctx.fill(); } 
+    ctx.fillStyle='#f5c94d'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI*2); ctx.fill(); 
+  }
+  
+  // Use Custom Images
+  const drawImg = (img, w, h) => { if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -w/2, -h/2, w, h); };
+  
+  if(kind==='logs' || kind==='rock' || kind==='fruit' || kind==='crystal') {
+    if(kind==='logs') drawImg(imgWood, 60, 60);
+    if(kind==='rock') drawImg(imgStone, 60, 60);
+    if(kind==='crystal') drawImg(imgDiamond, 60, 60);
+    if(kind==='fruit') drawImg(imgDiamond, 60, 60); // Fallback to diamond if apple missing
+  }
   ctx.restore();
 }
 
@@ -204,12 +171,13 @@ function drawStructures(){
   data.structures.forEach(s => {
     let p = screen(s.x, s.y);
     if (s.type === 'cottage') {
-      ctx.save();ctx.translate(p.x,p.y-34);
-      polygon([{x:-60,y:0},{x:0,y:34},{x:60,y:0},{x:0,y:-34}],'#9b744d','#62452f',3); polygon([{x:-48,y:-4},{x:0,y:22},{x:0,y:-35},{x:-48,y:-61}],'#c58a55','#704a31',3);
-      polygon([{x:0,y:22},{x:48,y:-4},{x:48,y:-61},{x:0,y:-35}],'#a96d45','#704a31',3); polygon([{x:-57,y:-60},{x:0,y:-98},{x:57,y:-60},{x:0,y:-25}],'#e54d4d','#b32d2d',3);
+      ctx.save(); ctx.translate(p.x, p.y - 34);
+      if (imgCottage.complete && imgCottage.naturalWidth > 0) ctx.drawImage(imgCottage, -70, -100, 140, 140);
       ctx.restore();
     } else if (s.type === 'chest') {
-      ctx.save();ctx.translate(p.x,p.y-15); ctx.fillStyle='#8b623e'; ctx.strokeStyle='#5a3d25'; ctx.lineWidth=3; ctx.beginPath(); ctx.rect(-20, -20, 40, 30); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(p.x, p.y - 15); 
+      if (imgChest.complete && imgChest.naturalWidth > 0) ctx.drawImage(imgChest, -30, -40, 60, 60);
+      ctx.restore();
     }
   });
 }
@@ -243,15 +211,8 @@ function enterDungeon(){
   enemies = []; projectiles = []; dungeonBubbles = []; hiddenPassages = [];
   dungeonSpawnTimer = 60; 
   $('btn-dungeon').textContent = '🏃 Flee';
-  
-  for(let i=0; i<4; i++){
-    let bx = 14 + (Math.random() > 0.5 ? 5 : -5); let by = 14 + (Math.random() > 0.5 ? 5 : -5);
-    dungeonBubbles.push({x:bx, y:by, item: Math.random() > 0.5 ? 'health' : 'crystal'});
-  }
-  for(let i=0; i<2; i++){
-    let hx = 14 + (Math.random() > 0.5 ? 7 : -7); let hy = 14 + (Math.random() > 0.5 ? 7 : -7);
-    hiddenPassages.push({x:hx, y:hy, revealed:false});
-  }
+  for(let i=0; i<4; i++){ let bx = 14 + (Math.random() > 0.5 ? 5 : -5); let by = 14 + (Math.random() > 0.5 ? 5 : -5); dungeonBubbles.push({x:bx, y:by, item: Math.random() > 0.5 ? 'health' : 'crystal'}); }
+  for(let i=0; i<2; i++){ let hx = 14 + (Math.random() > 0.5 ? 7 : -7); let hy = 14 + (Math.random() > 0.5 ? 7 : -7); hiddenPassages.push({x:hx, y:hy, revealed:false}); }
   updateUI();
 }
 
@@ -270,13 +231,9 @@ function exitDungeon(success){
 function updateDungeon(){
   if (dungeonSpawnTimer > 0) {
     dungeonSpawnTimer--;
-    if (dungeonSpawnTimer === 0) {
-      for(let i=0; i<5; i++){ let ex = 14 + (Math.random()>0.5?3:-3); let ey = 14 + (Math.random()>0.5?3:-3); enemies.push({x:ex, y:ey, hp:2, element:Math.random()>0.5?'fire':'ice'}); }
-      toast('Enemies incoming!');
-    }
+    if (dungeonSpawnTimer === 0) { for(let i=0; i<5; i++){ let ex = 14 + (Math.random()>0.5?3:-3); let ey = 14 + (Math.random()>0.5?3:-3); enemies.push({x:ex, y:ey, hp:2, element:Math.random()>0.5?'fire':'ice'}); } toast('Enemies incoming!'); }
     return;
   }
-
   if (shieldActive > 0) shieldActive--;
   if (shieldCooldown > 0) shieldCooldown--;
   if (data.hasShield) { $('btn-shield').style.display = 'inline-block'; $('btn-shield').style.opacity = shieldCooldown > 0 ? 0.5 : 1; }
@@ -297,10 +254,7 @@ function updateDungeon(){
 
   enemies.forEach((e, i) => {
     if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; }
-    if (data.hasSword && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1) {
-      e.hp -= 1; screenShake = 3; toast('⚔️ Swung sword!');
-      if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; }
-    }
+    if (data.hasSword && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1) { e.hp -= 1; screenShake = 3; toast('⚔️ Swung sword!'); if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; } }
     if (e.x !== player.x) e.x += Math.sign(player.x - e.x); else if (e.y !== player.y) e.y += Math.sign(player.y - e.y);
     if (e.x === player.x && e.y === player.y) {
       if (shieldActive > 0) { enemies.splice(i, 1); toast('🛡️ Blocked!'); return; }
@@ -334,11 +288,7 @@ function drawDungeon(){
       }
     }
   }
-  dungeonBubbles.forEach(b => {
-    let p = screen(b.x, b.y);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'; ctx.beginPath(); ctx.arc(p.x, p.y - 20, 25, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
-  });
+  dungeonBubbles.forEach(b => { let p = screen(b.x, b.y); ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'; ctx.beginPath(); ctx.arc(p.x, p.y - 20, 25, 0, Math.PI*2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); });
 }
 
 // --- MAIN LOOP ---
@@ -365,16 +315,8 @@ function draw(){
       }
     }
     drawStructures();
-    
     let home = data.structures.find(s => s.type === 'cottage');
-    if (home) {
-      let hPos = screen(home.x, home.y); let pPos = screen(player.x, player.y);
-      let angle = Math.atan2(hPos.y - pPos.y, hPos.x - pPos.x); let dist = Math.hypot(hPos.x - pPos.x, hPos.y - pPos.y);
-      if (dist > 150) {
-        ctx.save(); ctx.translate(pPos.x + Math.cos(angle) * 80, pPos.y - 30 + Math.sin(angle) * 80); ctx.rotate(angle + Math.PI/2);
-        ctx.fillStyle = 'rgba(255, 215, 0, 0.8)'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill(); ctx.restore();
-      }
-    }
+    if (home) { let hPos = screen(home.x, home.y); let pPos = screen(player.x, player.y); let angle = Math.atan2(hPos.y - pPos.y, hPos.x - pPos.x); let dist = Math.hypot(hPos.x - pPos.x, hPos.y - pPos.y); if (dist > 150) { ctx.save(); ctx.translate(pPos.x + Math.cos(angle) * 80, pPos.y - 30 + Math.sin(angle) * 80); ctx.rotate(angle + Math.PI/2); ctx.fillStyle = 'rgba(255, 215, 0, 0.8)'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill(); ctx.restore(); } }
     drawCharacter();
   } else {
     drawDungeon(); drawCharacter();
@@ -382,7 +324,6 @@ function draw(){
     projectiles.forEach(p => { let pos = screen(p.x, p.y); ctx.fillStyle = p.element === 'ice' ? '#a8e6cf' : '#ff7675'; ctx.beginPath(); ctx.arc(pos.x, pos.y - 20, 8, 0, Math.PI*2); ctx.fill(); });
     updateDungeon();
   }
-
   ctx.restore();
   
   if (!isSleeping && gameState === 'HUB') {
@@ -391,25 +332,30 @@ function draw(){
     if (timeOfDay > 0.6 && timeOfDay < 0.62) {
       isSleeping = true; $('sleep-overlay').style.display = 'flex';
       setTimeout(() => {
-        for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) {
-          let z = world[y][x]; if (z.kind === 'flower') continue;
-          let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r);
-          let kind='empty';
-          if(r<0.08) kind='tree'; else if(r<0.15) kind='logs'; else if(r<0.20) kind='rock';
-          else if(r<0.24) kind='fruit'; else if(r<0.26) kind='crystal'; else if(r<0.45) kind='empty';
-          z.kind = kind; z.covered = true;
+        // Refresh Map (Only 60% bubbles to not clutter)
+        for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) { 
+          let z = world[y][x]; 
+          if (z.kind === 'flower') continue; 
+          let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r); 
+          let kind='empty'; 
+          if(r<0.08) kind='tree'; 
+          else if(r<0.15) kind='logs'; 
+          else if(r<0.20) kind='rock'; 
+          else if(r<0.24) kind='fruit'; 
+          else if(r<0.26) kind='crystal'; 
+          // Only cover with bubble if r is between 0.25 and 0.65
+          else if(r < 0.65) kind='empty'; 
+          
+          z.kind = kind; 
+          z.covered = (kind !== 'empty'); // Only cover if it's not empty
         }
-        let home = data.structures.find(s => s.type === 'cottage');
-        if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; }
+        let home = data.structures.find(s => s.type === 'cottage'); if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; }
         timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!');
       }, 3000);
     }
   }
 
-  if (!isSleeping) {
-    let icon = $('sky-indicator');
-    if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄';
-  }
+  if (!isSleeping) { let icon = $('sky-indicator'); if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄'; }
 
   frame++; requestAnimationFrame(draw);
 }
