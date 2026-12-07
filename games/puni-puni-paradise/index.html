@@ -21,7 +21,7 @@
         <span>🍎 <b id="fruit">0</b></span>
       </div>
       <div class="top-actions">
-        <button id="btn-swap" class="ui-btn" style="display:none; background:#ffeaa7;">🔄 Swap Hero</button>
+        <button id="btn-heroes" class="ui-btn" style="background:#ffeaa7;">👤 Heroes</button>
         <button id="btn-shop" class="ui-btn">✨ Shop</button>
         <button id="btn-dungeon" class="ui-btn" style="background:#ff9cce;">⚔️ Dungeon</button>
       </div>
@@ -36,6 +36,12 @@
         <button id="btn-shield" class="ui-btn" style="display:none; background:#a8e6cf;">🛡️</button>
         <button id="btn-craft" class="ui-btn">🔨 Craft</button>
       </div>
+    </div>
+
+    <!-- HEROES PANEL -->
+    <div id="panel-heroes" class="slide-panel">
+      <div class="panel-header"><h2>👤 My Heroes</h2><button class="close-panel" onclick="document.getElementById('panel-heroes').classList.remove('open')">✕</button></div>
+      <div id="heroes-list" class="character-list"></div>
     </div>
 
     <div id="panel-shop" class="slide-panel">
