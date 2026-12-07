@@ -19,8 +19,18 @@ const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
   {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
 ];
+
+// Load Character Images (Idle + 4 Walk Frames)
 const charImages = {};
-characters.forEach(c => { const img = new Image(); img.src = `images/${c.id}.png`; img.onload = () => { charImages[c.id] = img; }; });
+characters.forEach(c => {
+  charImages[c.id] = { idle: new Image(), walk: [] };
+  charImages[c.id].idle.src = `images/${c.id}.png`;
+  for(let i=1; i<=4; i++) {
+    let img = new Image();
+    img.src = `images/${c.id}_walk_${i}.png`;
+    charImages[c.id].walk.push(img);
+  }
+});
 
 // --- STATE ---
 let gameState = 'HUB'; 
@@ -52,6 +62,7 @@ function saveData() { localStorage.setItem('puniPuniSave', JSON.stringify(data))
 loadData();
 
 let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
+let autoWalkTarget = null; // Used for auto-walking to bubbles
 
 // --- MAP INIT ---
 let world=[];
@@ -144,7 +155,6 @@ function drawPopBurst(p, z){
   }
 }
 
-// --- DRAW CUSTOM IMAGES ---
 function drawObject(p,kind,x,y){
   let bob=Math.sin(frame*.045+x+y)*3;
   ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
@@ -168,7 +178,6 @@ function drawStructures(){
   data.structures.forEach(s => {
     let p = screen(s.x, s.y);
     if (s.type === 'cottage') {
-      // Cottage is 2x2. We anchor at bottom-left (s.x, s.y)
       ctx.save(); ctx.translate(p.x, p.y - 30);
       if (imgCottage.complete && imgCottage.naturalWidth > 0) ctx.drawImage(imgCottage, -110, -160, 220, 220);
       ctx.restore();
@@ -180,21 +189,75 @@ function drawStructures(){
   });
 }
 
+// --- CHARACTER ANIMATION ---
 function drawCharacter(){
-  const style = characters.find(c => c.id === data.activeCharacter) || characters[0];
-  if (player.walkProgress < 1) { player.walkProgress += 0.08; if (player.walkProgress >= 1) { player.walkProgress = 1; player.x = player.targetX; player.y = player.targetY; player.moving = false; } }
-  const curX = player.px + (player.targetX - player.px) * player.walkProgress; const curY = player.py + (player.targetY - player.py) * player.walkProgress;
-  let p = screen(curX, curY); let bob = 0, scaleY = 1, scaleX = 1, tilt = 0;
-  if (player.moving) { const bounce = Math.abs(Math.sin(player.walkProgress * Math.PI * 2)); bob = -bounce * 12; scaleY = 1 + (bounce * 0.05); scaleX = 1 - (bounce * 0.05); tilt = Math.sin(player.walkProgress * Math.PI * 2) * 0.08; } 
-  else { bob = Math.sin(frame * 0.05) * 2; scaleY = 1 + Math.sin(frame * 0.05) * 0.01; }
-  let feetScreenPos = screen(curX, curY);
-  ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); let shadowScale = 1 - (bob * -0.02); ctx.scale(shadowScale, shadowScale);
-  ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(tilt * 30, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill(); ctx.restore();
+  const styleId = data.activeCharacter;
+  const images = charImages[styleId];
+  
+  // Update movement progress
+  if (player.walkProgress < 1) { 
+    player.walkProgress += 0.08; 
+    if (player.walkProgress >= 1) { 
+      player.walkProgress = 1; 
+      player.x = player.targetX; 
+      player.y = player.targetY; 
+      player.moving = false; 
+      
+      // If we were auto-walking to a bubble and just arrived, pop it!
+      if (autoWalkTarget && player.x === autoWalkTarget.x && player.y === autoWalkTarget.y) {
+        popAt(autoWalkTarget.x, autoWalkTarget.y);
+        autoWalkTarget = null;
+      }
+    } 
+  }
 
-  ctx.save(); ctx.translate(p.x, p.y - 20); ctx.translate(0, bob); ctx.rotate(tilt); ctx.scale(scaleX, scaleY);
-  const img = charImages[style.id];
-  if (img) { const dw = 220, dh = 260; ctx.drawImage(img, -dw/2, 22-dh, dw, dh); } 
-  else { ctx.fillStyle = style.color; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); }
+  // Calculate smooth sliding position
+  const curX = player.px + (player.targetX - player.px) * player.walkProgress; 
+  const curY = player.py + (player.targetY - player.py) * player.walkProgress;
+  let p = screen(curX, curY); 
+  let bob = 0;
+
+  // Handle bobbing (fallback if no walk images)
+  if (player.moving) { 
+    const bounce = Math.abs(Math.sin(player.walkProgress * Math.PI * 2)); 
+    bob = -bounce * 12; 
+  } else { 
+    bob = Math.sin(frame * 0.05) * 2; 
+  }
+
+  // Draw Shadow
+  let feetScreenPos = screen(curX, curY);
+  ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); 
+  let shadowScale = 1 - (bob * -0.02); 
+  ctx.scale(shadowScale, shadowScale);
+  ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(0, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill(); 
+  ctx.restore();
+
+  // Draw Character Sprite
+  ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
+  
+  let currentImg = images.idle;
+  
+  if (player.moving && images.walk.length === 4) {
+    // Pick 1 of 4 frames based on walkProgress (0 to 1)
+    // 0-0.25 = Frame 0, 0.25-0.5 = Frame 1, 0.5-0.75 = Frame 2, 0.75-1 = Frame 3
+    let frameIndex = Math.floor(player.walkProgress * 4);
+    if (frameIndex > 3) frameIndex = 3;
+    
+    // If the walk image is loaded, use it. Otherwise fallback to idle.
+    if (images.walk[frameIndex] && images.walk[frameIndex].complete && images.walk[frameIndex].naturalWidth > 0) {
+      currentImg = images.walk[frameIndex];
+    }
+  }
+
+  if (currentImg && currentImg.complete && currentImg.naturalWidth > 0) { 
+    const dw = 220, dh = 260; 
+    ctx.drawImage(currentImg, -dw/2, 22-dh, dw, dh); 
+  } else { 
+    // Fallback colored circle
+    const style = characters.find(c => c.id === styleId) || characters[0];
+    ctx.fillStyle = style.color; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); 
+  }
   ctx.restore();
 }
 
@@ -380,11 +443,9 @@ function popAt(x,y){
   },500);
 }
 
-// Helper to check if a tile is occupied by a structure (for the 2x2 cottage)
 function isStructureAt(nx, ny) {
   return data.structures.some(s => {
     if (s.type === 'cottage') {
-      // Cottage spans (s.x, s.y), (s.x+1, s.y), (s.x, s.y+1), (s.x+1, s.y+1)
       return (nx === s.x || nx === s.x + 1) && (ny === s.y || ny === s.y + 1);
     }
     return s.x === nx && s.y === ny;
@@ -397,7 +458,12 @@ function move(dx,dy){
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
   if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
   if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
-  if(world[ny][nx].covered){popAt(nx,ny);return}
+  if(world[ny][nx].covered){ 
+    // If adjacent, just pop it
+    if(Math.abs(dx)+Math.abs(dy) <= 1) popAt(nx,ny); 
+    else { autoWalkTarget = {x:nx, y:ny}; } // Move towards it
+    return; 
+  }
   player.px = player.x; player.py = player.y; player.targetX = nx; player.targetY = ny; player.walkProgress = 0; player.moving = true;
 }
 
@@ -417,7 +483,6 @@ $('craft-staff').onclick=()=>{ if(data.inventory.wood>=10 && !data.hasStaff){ da
 $('craft-sword').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasSword){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasSword=true; toast('🗡️ Sword crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-shield').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasShield){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasShield=true; toast('🛡️ Shield crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-cottage').onclick=()=>{ if(data.inventory.wood>=20 && data.inventory.stone>=8){ 
-  // Check 2x2 space is clear
   if (isStructureAt(player.x, player.y) || isStructureAt(player.x+1, player.y) || isStructureAt(player.x, player.y-1) || isStructureAt(player.x+1, player.y-1)) { toast('Not enough space!'); return; }
   data.inventory.wood-=20; data.inventory.stone-=8; data.structures.push({type:'cottage', x:player.x, y:player.y}); toast('🏡 Cottage built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-chest').onclick=()=>{ if(data.inventory.wood>=15 && data.inventory.stone>=5){ data.inventory.wood-=15; data.inventory.stone-=5; data.structures.push({type:'chest', x:player.x, y:player.y}); toast('🧰 Chest built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
@@ -431,7 +496,6 @@ window.buyChar = (id, price) => {
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});
 
-// --- UPDATED CLICK LOGIC (Auto-walk if bubble, step-by-step if empty) ---
 canvas.addEventListener('pointerdown',e=>{
   if(gameState!=='HUB' || isSleeping)return;
   let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
@@ -447,11 +511,11 @@ canvas.addEventListener('pointerdown',e=>{
   if(best && bd<85){
     let dx=best.x-player.x, dy=best.y-player.y;
     
-    // 1. If the clicked tile has a bubble, pop it
     if(world[best.y][best.x].covered){
-      popAt(best.x, best.y);
+      // If adjacent, pop it. If far, auto-walk to it.
+      if(Math.abs(dx)+Math.abs(dy) <= 1) popAt(best.x, best.y);
+      else autoWalkTarget = {x:best.x, y:best.y};
     } 
-    // 2. If the clicked tile is empty, only move if it's adjacent
     else if(Math.abs(dx)+Math.abs(dy)===1){
       move(dx,dy);
     }
