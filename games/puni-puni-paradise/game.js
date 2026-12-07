@@ -32,10 +32,10 @@ characters.forEach(c => {
 });
 
 // --- STATE ---
-let gameState = 'HUB'; 
 let timeOfDay = 0; 
 let isSleeping = false;
 let screenShake = 0;
+let pendingTarget = null; // For auto-walking
 
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
@@ -61,7 +61,7 @@ loadData();
 
 let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
 
-// --- HUB MAP INIT ---
+// --- MAP INIT ---
 let world=[];
 function initMap(){
   for(let y=0;y<rows;y++){
@@ -88,7 +88,6 @@ function iso(x,y){return {x:(x-y)*tileW/2,y:(x+y)*tileH/2}}
 function screen(x,y){let p=iso(x-player.x,y-player.y);return {x:W/2+p.x,y:H*.53+p.y}}
 function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}}
 
-// --- DRAWING (HUB) ---
 function drawMapTile(x,y){
  let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
  const gap=1; 
@@ -185,15 +184,25 @@ function drawCharacter(){
   const styleId = data.activeCharacter;
   const images = charImages[styleId];
   
+  // SNAPPY MOVEMENT + AUTO-WALK
   if (player.walkProgress < 1) { 
-    player.walkProgress += 0.08; 
+    player.walkProgress += 0.15; // Fast and responsive
     if (player.walkProgress >= 1) { 
       player.walkProgress = 1; 
       player.x = player.targetX; 
       player.y = player.targetY; 
       player.moving = false; 
-      if (world[player.x] && world[player.x][player.y] && world[player.x][player.y].covered && !world[player.x][player.y].popping && gameState === 'HUB') {
-        popAt(player.x, player.y);
+      
+      // Auto-walk logic: take the next step
+      if (pendingTarget) {
+        if (player.x === pendingTarget.x && player.y === pendingTarget.y) {
+          pendingTarget = null; // Arrived!
+        } else {
+          let dx = pendingTarget.x - player.x;
+          let dy = pendingTarget.y - player.y;
+          if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
+          else move(0, Math.sign(dy));
+        }
       }
     } 
   }
@@ -201,7 +210,8 @@ function drawCharacter(){
   const curX = player.px + (player.targetX - player.px) * player.walkProgress; 
   const curY = player.py + (player.targetY - player.py) * player.walkProgress;
   let p = screen(curX, curY); 
-  let bob = player.moving ? -Math.abs(Math.sin(player.walkProgress * Math.PI * 2)) * 12 : Math.sin(frame * 0.05) * 2;
+  
+  let bob = player.moving ? -Math.abs(Math.sin(player.walkProgress * Math.PI)) * 12 : Math.sin(frame * 0.05) * 2;
 
   let feetScreenPos = screen(curX, curY);
   ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); 
@@ -211,6 +221,7 @@ function drawCharacter(){
 
   ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
   let currentImg = images.idle;
+  
   if (player.moving && images.walk.length === 4) {
     let frameIndex = Math.floor(player.walkProgress * 4); if (frameIndex > 3) frameIndex = 3;
     if (images.walk[frameIndex] && images.walk[frameIndex].complete) currentImg = images.walk[frameIndex];
@@ -223,17 +234,14 @@ function drawCharacter(){
     ctx.fillStyle = '#ffb8d2'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); 
   }
 
-  if (data.hasStaff) {
-    if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50);
-  } else if (data.hasSword) {
-    if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40);
-  }
+  if (data.hasStaff) { if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50); }
+  else if (data.hasSword) { if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40); }
   ctx.restore();
 }
 
 // --- INTERACTION ---
 function move(dx,dy){
-  if(player.walkProgress < 0.5 || isSleeping) return; 
+  if(player.walkProgress < 0.8 || isSleeping) return; 
   let nx = player.targetX + dx; 
   let ny = player.targetY + dy;
   
@@ -245,6 +253,11 @@ function move(dx,dy){
   player.px = player.x; player.py = player.y; 
   player.targetX = nx; player.targetY = ny; 
   player.walkProgress = 0; player.moving = true;
+  
+  // POP IMMEDIATELY ON STEP
+  if(world[ny][nx].covered && !world[ny][nx].popping) {
+    popAt(nx, ny);
+  }
 }
 
 function isStructureAt(nx, ny) {
@@ -267,6 +280,38 @@ function popAt(x,y){
   },500);
 }
 
+// --- CLICK LOGIC (Auto-walk to bubble) ---
+canvas.addEventListener('pointerdown',e=>{
+  if(isSleeping) return;
+  let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  let best=null,bd=Infinity;
+  
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+      let p=screen(x,y),d=Math.hypot((mx-p.x)/1.2,my-(p.y-12));
+      if(d<bd){bd=d;best={x,y}}
+    }
+  }
+  
+  if(best && bd<85){
+    let dx=best.x-player.x, dy=best.y-player.y;
+    
+    if(world[best.y][best.x].covered){
+      pendingTarget = {x: best.x, y: best.y};
+      if(Math.abs(dx)+Math.abs(dy) <= 1) {
+        move(dx, dy); 
+      } else {
+        if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
+        else move(0, Math.sign(dy));
+      }
+    } 
+    else if(Math.abs(dx)+Math.abs(dy)===1){
+      pendingTarget = null; 
+      move(dx,dy);
+    }
+  }
+});
+
 function renderHeroes() {
   $('heroes-list').innerHTML = '';
   characters.filter(c => data.ownedCharacters.includes(c.id)).forEach(c => {
@@ -280,7 +325,6 @@ function renderHeroes() {
 }
 
 $('btn-heroes').onclick = () => { renderHeroes(); $('panel-heroes').classList.add('open'); };
-
 $('btn-shop').onclick=()=>{ $('shop-diamonds').textContent=data.inventory.crystal; $('panel-shop').classList.add('open'); let html = ''; characters.forEach(c=>{ const owned=data.ownedCharacters.includes(c.id); html += `<div class="character-card" style="${owned?'opacity:0.5':''}"><div class="character-avatar" style="background-image: url('images/${c.id}.png');"></div><b>${c.name}</b><small>${owned ? 'Owned' : '💎 '+c.price}</small>${!owned ? `<button onclick="buyChar('${c.id}', ${c.price})">Unlock</button>` : ''}</div>`; }); $('shop-list').innerHTML = html; };
 $('btn-craft').onclick=()=>{ updateUI(); $('panel-craft').classList.add('open'); };
 $('craft-staff').onclick=()=>{ if(data.inventory.wood>=10 && !data.hasStaff){ data.inventory.wood-=10; data.hasStaff=true; toast('🪄 Staff crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
@@ -300,7 +344,6 @@ addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].incl
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
 function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; }
 
-// --- MAIN LOOP ---
 function draw(){
   ctx.clearRect(0,0,W,H);
   ctx.save();
