@@ -6,7 +6,7 @@ const tileW=180,tileH=96,cols=28,rows=28;
 
 // --- GLOBAL STATE ---
 let gameState = 'HUB'; 
-let timeOfDay = 0; // 0 to 1 (0=dawn, 0.5=sunset, 0.75=night)
+let timeOfDay = 0; 
 let isSleeping = false;
 let dungeonSpawnTimer = 0;
 let screenShake = 0;
@@ -24,12 +24,11 @@ function loadData() {
     try {
       let parsed = JSON.parse(saved);
       data = { ...data, ...parsed };
-      // Ensure nested objects exist
       data.inventory = { ...{wood:0, stone:0, crystal:0, health:100, fruit:0}, ...data.inventory };
       data.structures = data.structures || [];
       data.placedWalls = data.placedWalls || [];
       data.ownedCharacters = data.ownedCharacters || ['zen'];
-    } catch(e) { console.log("Save corrupted, starting fresh."); }
+    } catch(e) { console.log("Save corrupted."); }
   }
 }
 function saveData() { localStorage.setItem('puniPuniSave', JSON.stringify(data)); }
@@ -98,6 +97,9 @@ function drawMapTile(x,y){
  }
 
  if(z.covered){
+   // Draw item first (so it's inside the bubble)
+   if(z.kind !== 'empty') drawObject(p, z.kind, x, y);
+   // Then draw the bubble glass over it
    drawBubble(p,z);
    if(z.popping) drawPopBurst(p,z);
    return;
@@ -105,6 +107,7 @@ function drawMapTile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
+// --- DOME BUBBLE WITH GLITTER ---
 function drawBubble(p, z){
   const radius = tileW/2 - 25; 
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
@@ -113,12 +116,60 @@ function drawBubble(p, z){
     if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
     else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
   }
-  ctx.save(); ctx.translate(p.x, p.y - radius*0.5); ctx.scale(scaleX, scaleY);
-  ctx.beginPath(); ctx.arc(0, 0, radius, Math.PI, 0); ctx.lineTo(radius, radius*0.4); ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); ctx.lineTo(-radius, 0); ctx.closePath();
+  
+  ctx.save(); 
+  ctx.translate(p.x, p.y - radius*0.5); 
+  ctx.scale(scaleX, scaleY);
+
+  // Glass Dome
+  ctx.beginPath(); 
+  ctx.arc(0, 0, radius, Math.PI, 0); 
+  ctx.lineTo(radius, radius*0.4); 
+  ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); 
+  ctx.lineTo(-radius, 0); 
+  ctx.closePath();
+  
+  // Semi-transparent glass fill
   const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.6)'); glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.15)'); glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.3)');
-  ctx.fillStyle = glassGrad; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 3; ctx.stroke();
-  if (!z.popping) { ctx.beginPath(); ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill(); }
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)'); 
+  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); 
+  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
+  ctx.fillStyle = glassGrad; 
+  ctx.fill(); 
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; 
+  ctx.lineWidth = 3; 
+  ctx.stroke();
+
+  // Highlight
+  if (!z.popping) { 
+    ctx.beginPath(); 
+    ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); 
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; 
+    ctx.fill(); 
+    
+    // RAINBOW GLITTER
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < 6; i++){
+      const seed = i * 12.9898 + 78.233; 
+      const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); 
+      const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
+      
+      // Position glitter inside the dome
+      const gx = (rx1 - 0.5) * radius * 1.5; 
+      const gy = -ry1 * radius * 0.8; 
+      
+      const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); 
+      const hue = (t * 100 + i * 60) % 360;
+      
+      ctx.save(); 
+      ctx.globalAlpha = 0.3 + tw * 0.7; 
+      ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; 
+      ctx.beginPath(); 
+      ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); 
+      ctx.fill(); 
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 
@@ -190,20 +241,15 @@ function enterDungeon(){
   gameState = 'DUNGEON'; data.inventory.health = 100;
   player.x = 14; player.y = 14; player.px = 14; player.py = 14; player.targetX = 14; player.targetY = 14;
   enemies = []; projectiles = []; dungeonBubbles = []; hiddenPassages = [];
-  dungeonSpawnTimer = 60; // 1s
+  dungeonSpawnTimer = 60; 
   $('btn-dungeon').textContent = '🏃 Flee';
   
-  // Spawn Dungeon Bubbles
   for(let i=0; i<4; i++){
-    let bx = 14 + (Math.random() > 0.5 ? 5 : -5);
-    let by = 14 + (Math.random() > 0.5 ? 5 : -5);
+    let bx = 14 + (Math.random() > 0.5 ? 5 : -5); let by = 14 + (Math.random() > 0.5 ? 5 : -5);
     dungeonBubbles.push({x:bx, y:by, item: Math.random() > 0.5 ? 'health' : 'crystal'});
   }
-  
-  // Spawn Hidden Passages
   for(let i=0; i<2; i++){
-    let hx = 14 + (Math.random() > 0.5 ? 7 : -7);
-    let hy = 14 + (Math.random() > 0.5 ? 7 : -7);
+    let hx = 14 + (Math.random() > 0.5 ? 7 : -7); let hy = 14 + (Math.random() > 0.5 ? 7 : -7);
     hiddenPassages.push({x:hx, y:hy, revealed:false});
   }
   updateUI();
@@ -231,12 +277,10 @@ function updateDungeon(){
     return;
   }
 
-  // Shield Logic
   if (shieldActive > 0) shieldActive--;
   if (shieldCooldown > 0) shieldCooldown--;
   if (data.hasShield) { $('btn-shield').style.display = 'inline-block'; $('btn-shield').style.opacity = shieldCooldown > 0 ? 0.5 : 1; }
 
-  // Auto Attack (Staff)
   let nearest = null; let minDist = 4;
   enemies.forEach(e => { let d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y); if (d < minDist) { minDist = d; nearest = e; } });
   if (nearest && frame % 30 === 0) projectiles.push({x: player.x, y: player.y, target: nearest, element: characters.find(c => c.id === data.activeCharacter).element});
@@ -251,28 +295,20 @@ function updateDungeon(){
     return true;
   });
 
-  // Enemy Logic
   enemies.forEach((e, i) => {
     if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; }
-    
-    // Sword Auto-swing
     if (data.hasSword && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1) {
       e.hp -= 1; screenShake = 3; toast('⚔️ Swung sword!');
       if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; }
     }
-
     if (e.x !== player.x) e.x += Math.sign(player.x - e.x); else if (e.y !== player.y) e.y += Math.sign(player.y - e.y);
-    
     if (e.x === player.x && e.y === player.y) {
-      if (shieldActive > 0) {
-        enemies.splice(i, 1); toast('🛡️ Blocked!'); return;
-      }
+      if (shieldActive > 0) { enemies.splice(i, 1); toast('🛡️ Blocked!'); return; }
       data.inventory.health -= 10; enemies.splice(i, 1); toast('Hit!'); updateUI(); saveData();
       if (data.inventory.health <= 0) exitDungeon(false);
     }
   });
 
-  // Dungeon Bubbles Clicking Check
   dungeonBubbles = dungeonBubbles.filter(b => {
     if (b.x === player.x && b.y === player.y) {
       if (b.item === 'health') { data.inventory.health = Math.min(100, data.inventory.health + 20); toast('❤️ Healed 20 HP'); }
@@ -287,25 +323,17 @@ function updateDungeon(){
 
 function drawDungeon(){
   ctx.fillStyle = '#2c3e50'; ctx.fillRect(0,0,W,H);
-  
-  // Draw Stone Walls & Hidden Passages
   const wallRange = 8;
   for(let dx=-wallRange; dx<=wallRange; dx++) {
     for(let dy=-wallRange; dy<=wallRange; dy++) {
       if(Math.abs(dx) === wallRange || Math.abs(dy) === wallRange) {
         let p = screen(14+dx, 14+dy);
         let isHidden = hiddenPassages.find(h => h.x === (14+dx) && h.y === (14+dy) && !h.revealed);
-        if (isHidden) {
-          ctx.fillStyle = '#34495e'; ctx.fillRect(p.x - 40, p.y - 40, 80, 60); // Cracked look
-        } else {
-          ctx.fillStyle = '#7f8c8d'; ctx.fillRect(p.x - 40, p.y - 40, 80, 60);
-          ctx.strokeStyle = '#95a5a6'; ctx.lineWidth = 4; ctx.strokeRect(p.x - 40, p.y - 40, 80, 60);
-        }
+        if (isHidden) { ctx.fillStyle = '#34495e'; ctx.fillRect(p.x - 40, p.y - 40, 80, 60); } 
+        else { ctx.fillStyle = '#7f8c8d'; ctx.fillRect(p.x - 40, p.y - 40, 80, 60); ctx.strokeStyle = '#95a5a6'; ctx.lineWidth = 4; ctx.strokeRect(p.x - 40, p.y - 40, 80, 60); }
       }
     }
   }
-
-  // Draw Dungeon Bubbles
   dungeonBubbles.forEach(b => {
     let p = screen(b.x, b.y);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'; ctx.beginPath(); ctx.arc(p.x, p.y - 20, 25, 0, Math.PI*2); ctx.fill();
@@ -320,7 +348,6 @@ function draw(){
   if (screenShake > 0) { const sx = (Math.random() - 0.5) * screenShake; const sy = (Math.random() - 0.5) * screenShake; ctx.translate(sx, sy); screenShake *= 0.85; if (screenShake < 0.5) screenShake = 0; }
 
   if (gameState === 'HUB') {
-    // Day/Night Sky Gradient
     let sky=ctx.createLinearGradient(0,0,0,H); 
     if (timeOfDay < 0.4) { sky.addColorStop(0,'#c5edff'); sky.addColorStop(.42,'#d9edc0'); sky.addColorStop(1,'#b8d985'); }
     else if (timeOfDay < 0.6) { sky.addColorStop(0,'#ff9a9e'); sky.addColorStop(.42,'#fecfef'); sky.addColorStop(1,'#a1c4fd'); }
@@ -339,7 +366,6 @@ function draw(){
     }
     drawStructures();
     
-    // The Way Home Arrow
     let home = data.structures.find(s => s.type === 'cottage');
     if (home) {
       let hPos = screen(home.x, home.y); let pPos = screen(player.x, player.y);
@@ -349,7 +375,6 @@ function draw(){
         ctx.fillStyle = 'rgba(255, 215, 0, 0.8)'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill(); ctx.restore();
       }
     }
-
     drawCharacter();
   } else {
     drawDungeon(); drawCharacter();
@@ -360,48 +385,30 @@ function draw(){
 
   ctx.restore();
   
-  // Day/Night Cycle (2 Minutes = 7200 frames)
   if (!isSleeping && gameState === 'HUB') {
     timeOfDay += 1 / 7200;
     if (timeOfDay >= 1) timeOfDay = 0;
-
-    // Sleep Mechanic at Night (60% through the day)
     if (timeOfDay > 0.6 && timeOfDay < 0.62) {
-      isSleeping = true;
-      $('sleep-overlay').style.display = 'flex';
-      
-      // Refresh Map & Wake up at Cottage
+      isSleeping = true; $('sleep-overlay').style.display = 'flex';
       setTimeout(() => {
-        // Refresh map bubbles
         for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) {
-          let z = world[y][x];
-          if (z.kind === 'flower') continue;
+          let z = world[y][x]; if (z.kind === 'flower') continue;
           let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r);
           let kind='empty';
           if(r<0.08) kind='tree'; else if(r<0.15) kind='logs'; else if(r<0.20) kind='rock';
           else if(r<0.24) kind='fruit'; else if(r<0.26) kind='crystal'; else if(r<0.45) kind='empty';
           z.kind = kind; z.covered = true;
         }
-
-        // Move to house
         let home = data.structures.find(s => s.type === 'cottage');
         if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; }
-
-        timeOfDay = 0; // Reset to Morning
-        isSleeping = false;
-        $('sleep-overlay').style.display = 'none';
-        toast('☀️ A new day begins!');
-      }, 3000); // Sleep for 3 seconds real time
+        timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!');
+      }, 3000);
     }
   }
 
-  // Update Sun/Moon Icon
   if (!isSleeping) {
     let icon = $('sky-indicator');
-    if (timeOfDay < 0.4) icon.textContent = '☀️';
-    else if (timeOfDay < 0.6) icon.textContent = '🌅';
-    else if (timeOfDay < 0.9) icon.textContent = '🌙';
-    else icon.textContent = '🌄';
+    if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄';
   }
 
   frame++; requestAnimationFrame(draw);
@@ -446,7 +453,6 @@ function move(dx,dy){
   player.px = player.x; player.py = player.y; player.targetX = nx; player.targetY = ny; player.walkProgress = 0; player.moving = true;
 }
 
-// --- UI LISTENERS ---
 $('btn-shop').onclick=()=>{ 
   $('shop-diamonds').textContent=data.inventory.crystal; $('panel-shop').classList.add('open'); 
   let html = ''; characters.forEach(c=>{
