@@ -10,10 +10,8 @@
   <main id="game-shell">
     <canvas id="game"></canvas>
     
-    <!-- Day/Night Indicator -->
     <div id="sky-indicator" style="position:absolute; top:70px; right:20px; font-size:30px; z-index:4; transition: opacity 0.5s;">☀️</div>
 
-    <!-- Top UI -->
     <div class="top-ui">
       <div class="inventory">
         <span>❤️ <b id="health">100</b></span>
@@ -23,25 +21,23 @@
         <span>🍎 <b id="fruit">0</b></span>
       </div>
       <div class="top-actions">
+        <button id="btn-swap" class="ui-btn" style="display:none; background:#ffeaa7;">🔄 Swap Hero</button>
         <button id="btn-shop" class="ui-btn">✨ Shop</button>
         <button id="btn-dungeon" class="ui-btn" style="background:#ff9cce;">⚔️ Dungeon</button>
       </div>
     </div>
 
-    <!-- Bottom UI -->
     <div class="bottom-ui">
       <div class="touch-pad">
         <button data-dir="up">▲</button>
         <div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
       </div>
-      
       <div class="action-buttons">
         <button id="btn-shield" class="ui-btn" style="display:none; background:#a8e6cf;">🛡️</button>
         <button id="btn-craft" class="ui-btn">🔨 Craft</button>
       </div>
     </div>
 
-    <!-- Slide-up Panels -->
     <div id="panel-shop" class="slide-panel">
       <div class="panel-header"><h2>✨ Character Shop</h2><button class="close-panel" onclick="document.getElementById('panel-shop').classList.remove('open')">✕</button></div>
       <div id="shop-list" class="character-list"></div>
@@ -51,50 +47,17 @@
     <div id="panel-craft" class="slide-panel">
       <div class="panel-header"><h2>🔨 Crafting Bench</h2><button class="close-panel" onclick="document.getElementById('panel-craft').classList.remove('open')">✕</button></div>
       <div class="crafting-list">
-        <div class="craft-item">
-          <div style="font-size:40px;">🪄</div>
-          <b>Magic Staff</b>
-          <small>10 🪵</small>
-          <button id="craft-staff" class="craft-btn">Craft</button>
-        </div>
-        <div class="craft-item">
-          <div style="font-size:40px;">🗡️</div>
-          <b>Wooden Sword</b>
-          <small>10 🪵 · 5 🪨</small>
-          <button id="craft-sword" class="craft-btn">Craft</button>
-        </div>
-        <div class="craft-item">
-          <div style="font-size:40px;">🛡️</div>
-          <b>Wooden Shield</b>
-          <small>10 🪵 · 5 🪨</small>
-          <button id="craft-shield" class="craft-btn">Craft</button>
-        </div>
-        <div class="craft-item">
-          <div style="font-size:40px;">🏡</div>
-          <b>Cottage</b>
-          <small>20 🪵 · 8 🪨</small>
-          <button id="craft-cottage" class="craft-btn">Craft</button>
-        </div>
-        <div class="craft-item">
-          <div style="font-size:40px;">🧰</div>
-          <b>Chest</b>
-          <small>15 🪵 · 5 🪨</small>
-          <button id="craft-chest" class="craft-btn">Craft</button>
-        </div>
-        <div class="craft-item">
-          <div style="font-size:40px;">🧱</div>
-          <b>Stone Wall</b>
-          <small>5 🪨</small>
-          <button id="craft-wall" class="craft-btn">Craft</button>
-        </div>
+        <div class="craft-item"><div style="font-size:40px;">🪄</div><b>Magic Staff</b><small>10 🪵</small><button id="craft-staff" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🗡️</div><b>Wooden Sword</b><small>10 🪵 · 5 🪨</small><button id="craft-sword" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🛡️</div><b>Wooden Shield</b><small>10 🪵 · 5 🪨</small><button id="craft-shield" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🏡</div><b>Cottage (2x2)</b><small>20 🪵 · 8 🪨</small><button id="craft-cottage" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🧰</div><b>Chest</b><small>15 🪵 · 5 🪨</small><button id="craft-chest" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🧱</div><b>Stone Wall</b><small>5 🪨</small><button id="craft-wall" class="craft-btn">Craft</button></div>
       </div>
     </div>
 
-    <!-- Sleep Overlay -->
     <div id="sleep-overlay" style="display:none; position:absolute; inset:0; z-index:100; background:#0a1128; color:#fff; flex-direction:column; justify-content:center; align-items:center; text-align:center;">
-      <h1 style="font-size:60px; margin-bottom:10px;">🌙</h1>
-      <h2>Zzz...</h2>
-      <p>The island is resting...</p>
+      <h1 style="font-size:60px; margin-bottom:10px;">🌙</h1><h2>Zzz...</h2><p>The island is resting...</p>
     </div>
 
     <div id="toast" class="toast"></div>
