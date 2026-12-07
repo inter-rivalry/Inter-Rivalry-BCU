@@ -277,7 +277,6 @@ function drawCharacter(){
   ctx.restore();
 }
 
-// --- DUNGEON DRAWING ---
 function drawDungeon(){
   for(let y=0;y<DUNGEON_SIZE;y++){
     for(let x=0;x<DUNGEON_SIZE;x++){
@@ -322,7 +321,6 @@ function drawDungeon(){
     ctx.beginPath(); ctx.arc(pos.x, pos.y - 20, 8, 0, Math.PI*2); ctx.fill();
   });
 
-  // Darkness Overlay
   ctx.save();
   ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
   ctx.beginPath();
@@ -332,7 +330,6 @@ function drawDungeon(){
   ctx.restore();
 }
 
-// --- COMBAT ---
 function enterDungeon() {
   if(!data.hasStaff) { toast('Craft a Magic Staff first!'); return; }
   gameState = 'DUNGEON'; data.inventory.health = 100;
@@ -340,14 +337,12 @@ function enterDungeon() {
   player.px = player.x; player.py = player.y; player.targetX = player.x; player.targetY = player.y;
   generateDungeon();
   $('btn-dungeon').textContent = '🏃 Flee';
-  $('btn-swap').style.display = 'inline-block';
   updateUI();
 }
 
 function exitDungeon(success) {
   gameState = 'HUB'; enemies = []; projectiles = []; dungeonChest = null; dungeonPortal = null; dungeonMiniBoss = null;
   $('btn-dungeon').textContent = '⚔️ Dungeon';
-  $('btn-swap').style.display = 'none';
   if (success) { toast('Dungeon Cleared!'); } 
   else {
     let home = data.structures.find(s => s.type === 'cottage') || {x:14,y:15};
@@ -382,8 +377,6 @@ function updateDungeon(){
       let dmg = 1; 
       if (p.element === 'ice' && p.target.element === 'fire') dmg = 2; 
       if (p.element === 'fire' && p.target.element === 'ice') dmg = 2;
-      if (p.element === 'ice' && p.target.type === 'boss') dmg = 1;
-      if (p.element === 'fire' && p.target.type === 'boss') dmg = 1;
       p.target.hp -= dmg; return false;
     }
     return true;
@@ -452,7 +445,6 @@ function move(dx,dy){
   player.walkProgress = 0; player.moving = true;
 }
 
-// --- UI LOGIC ---
 function isStructureAt(nx, ny) {
   return data.structures.some(s => {
     if (s.type === 'cottage') return (nx === s.x || nx === s.x + 1) && (ny === s.y || ny === s.y + 1);
@@ -513,7 +505,6 @@ addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].incl
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
 function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; }
 
-// --- MAIN LOOP ---
 function draw(){
   ctx.clearRect(0,0,W,H);
   ctx.save();
