@@ -10,7 +10,7 @@
   <main id="game-shell">
     <canvas id="game"></canvas>
     
-    <div id="sky-indicator" style="position:absolute; top:70px; right:20px; font-size:30px; z-index:4; transition: opacity 0.5s;">☀️</div>
+    <div id="sky-indicator" style="position:absolute; top:70px; right:20px; font-size:30px; z-index:4;">☀️</div>
 
     <div class="top-ui">
       <div class="inventory">
@@ -33,10 +33,22 @@
       </div>
       <div class="action-buttons">
         <button id="btn-craft" class="ui-btn">🔨 Craft</button>
+        <button id="btn-enter-dungeon" class="ui-btn" style="display:none; background:#ff9cce; animation:pulse 1.5s infinite;">⚔️ Enter Dungeon</button>
       </div>
     </div>
 
-    <!-- HEROES PANEL -->
+    <!-- FLOOR SELECT MENU -->
+    <div id="panel-floor" class="slide-panel">
+      <div class="panel-header"><h2>⚔️ Select Dungeon</h2><button class="close-panel" onclick="document.getElementById('panel-floor').classList.remove('open')">✕</button></div>
+      <div class="crafting-list">
+        <div class="craft-item" style="cursor:pointer; border-color:#ff9cce;" onclick="startDungeon(1)">
+          <div style="font-size:40px;">🌑</div>
+          <b>Floor 1: Shadowfall</b>
+          <small>Lvl 1</small>
+        </div>
+      </div>
+    </div>
+
     <div id="panel-heroes" class="slide-panel">
       <div class="panel-header"><h2>👤 My Heroes</h2><button class="close-panel" onclick="document.getElementById('panel-heroes').classList.remove('open')">✕</button></div>
       <div id="heroes-list" class="character-list"></div>
@@ -57,6 +69,7 @@
         <div class="craft-item"><div style="font-size:40px;">🏡</div><b>Cottage (2x2)</b><small>20 🪵 · 8 🪨</small><button id="craft-cottage" class="craft-btn">Craft</button></div>
         <div class="craft-item"><div style="font-size:40px;">🧰</div><b>Chest</b><small>15 🪵 · 5 🪨</small><button id="craft-chest" class="craft-btn">Craft</button></div>
         <div class="craft-item"><div style="font-size:40px;">🧱</div><b>Stone Wall</b><small>5 🪨</small><button id="craft-wall" class="craft-btn">Craft</button></div>
+        <div class="craft-item"><div style="font-size:40px;">🌑</div><b>Dungeon Portal</b><small>50 🪵 · 30 🪨 · 10 💎</small><button id="craft-portal" class="craft-btn">Craft</button></div>
       </div>
     </div>
 
@@ -67,5 +80,6 @@
     <div id="toast" class="toast"></div>
   </main>
   <script src="game.js"></script>
+  <script src="dungeon.js"></script>
 </body>
 </html>
