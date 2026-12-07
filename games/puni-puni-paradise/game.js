@@ -220,9 +220,9 @@ function drawCharacter(){
   ctx.restore();
 }
 
-// --- INTERACTION ---
+// --- INTERACTION (Classic strict step-by-step) ---
 function move(dx,dy){
-  if(isSleeping) return; 
+  if(isSleeping || moveCooldown > 0) return; // MUST wait for the hop animation to finish
   let nx = player.x + dx; 
   let ny = player.y + dy;
   
@@ -232,7 +232,7 @@ function move(dx,dy){
   
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
   player.x = nx; player.y = ny;
-  moveCooldown = 10; 
+  moveCooldown = 10; // Triggers the stop-and-hop
   
   if(world[ny][nx].covered && !world[ny][nx].popping) popAt(nx, ny);
 }
@@ -275,7 +275,7 @@ canvas.addEventListener('pointerdown',e=>{
     
     if(world[best.y][best.x].covered){
       if (dist > 2) {
-        toast('Explore a little closer first!'); // The distance limit is back
+        toast('Explore a little closer first!'); 
         return;
       }
       popAt(best.x, best.y);
