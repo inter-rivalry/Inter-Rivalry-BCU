@@ -3,7 +3,6 @@ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
 let W=0,H=0,dpr=1,soundOn=true,toastTimer=0,frame=0;
 const tileW=180,tileH=96,cols=28,rows=28;
-const DUNGEON_SIZE = 15;
 
 // --- IMAGE LOADING ---
 const imgWood = new Image(); imgWood.src = 'images/wood.png';
@@ -15,9 +14,6 @@ const imgTree = new Image(); imgTree.src = 'images/tree.png';
 const imgFruit = new Image(); imgFruit.src = 'images/fruit.png';
 const imgStaff = new Image(); imgStaff.src = 'images/staff.png';
 const imgSword = new Image(); imgSword.src = 'images/sword.png';
-const imgSlimeFire = new Image(); imgSlimeFire.src = 'images/slime_fire.png';
-const imgSlimeIce = new Image(); imgSlimeIce.src = 'images/slime_ice.png';
-const imgSlimeBoss = new Image(); imgSlimeBoss.src = 'images/slime_boss.png';
 
 const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
@@ -40,7 +36,6 @@ let gameState = 'HUB';
 let timeOfDay = 0; 
 let isSleeping = false;
 let screenShake = 0;
-let dungeonStarted = false; 
 
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
@@ -92,47 +87,6 @@ addEventListener('resize',resize); resize();
 function iso(x,y){return {x:(x-y)*tileW/2,y:(x+y)*tileH/2}}
 function screen(x,y){let p=iso(x-player.x,y-player.y);return {x:W/2+p.x,y:H*.53+p.y}}
 function polygon(points,fill,stroke,lw=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}}
-
-// --- DUNGEON STATE ---
-let dungeonGrid = [];
-let dungeonMiniBoss = null;
-let dungeonChest = null;
-let dungeonPortal = null;
-let enemies = [];
-let projectiles = [];
-let shieldActive = 0;
-let shieldCooldown = 0;
-
-function generateDungeon() {
-  dungeonGrid = [];
-  dungeonMiniBoss = null;
-  dungeonChest = null;
-  dungeonPortal = null;
-  enemies = [];
-  dungeonStarted = false;
-
-  for(let y=0;y<DUNGEON_SIZE;y++){
-    dungeonGrid[y]=[];
-    for(let x=0;x<DUNGEON_SIZE;x++){
-      if(x===0 || y===0 || x===DUNGEON_SIZE-1 || y===DUNGEON_SIZE-1) dungeonGrid[y][x] = { type: 'wall' };
-      else dungeonGrid[y][x] = { type: Math.random() < 0.15 ? 'wall' : 'floor' };
-    }
-  }
-  
-  let cx = Math.floor(DUNGEON_SIZE/2);
-  let cy = Math.floor(DUNGEON_SIZE/2);
-  for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++) dungeonGrid[cy+dy][cx+dx] = { type: 'floor' };
-
-  let side = Math.floor(Math.random()*4);
-  let sx, sy;
-  if (side === 0) { sx = cx; sy = 0; } else if (side === 1) { sx = cx; sy = DUNGEON_SIZE-1; } 
-  else if (side === 2) { sx = 0; sy = cy; } else { sx = DUNGEON_SIZE-1; sy = cy; }
-  dungeonGrid[sy][sx] = { type: 'fake_wall' };
-  
-  let bossX = sx; let bossY = sy;
-  if (side === 0) bossY -= 1; else if (side === 1) bossY += 1; else if (side === 2) bossX -= 1; else bossX += 1;
-  dungeonMiniBoss = { x: bossX, y: bossY, hp: 10, maxHp: 10, type: 'boss', element: 'purple' };
-}
 
 // --- DRAWING (HUB) ---
 function drawMapTile(x,y){
@@ -277,168 +231,16 @@ function drawCharacter(){
   ctx.restore();
 }
 
-function drawDungeon(){
-  for(let y=0;y<DUNGEON_SIZE;y++){
-    for(let x=0;x<DUNGEON_SIZE;x++){
-      let p = screen(x,y);
-      if(dungeonGrid[y][x].type === 'wall') {
-        ctx.fillStyle = '#4a4e69'; ctx.fillRect(p.x - 45, p.y - 60, 90, 80);
-        ctx.strokeStyle = '#22223b'; ctx.lineWidth = 4; ctx.strokeRect(p.x - 45, p.y - 60, 90, 80);
-      } else {
-        ctx.fillStyle = '#9a8c98'; ctx.fillRect(p.x - 45, p.y - 40, 90, 60);
-      }
-    }
-  }
-
-  if (dungeonChest) {
-    let p = screen(dungeonChest.x, dungeonChest.y);
-    ctx.fillStyle = '#d4af37'; ctx.fillRect(p.x - 20, p.y - 30, 40, 30);
-  }
-  if (dungeonPortal) {
-    let p = screen(dungeonPortal.x, dungeonPortal.y);
-    ctx.fillStyle = '#9b59b6'; ctx.beginPath(); ctx.arc(p.x, p.y - 20, 30, 0, Math.PI*2); ctx.fill();
-  }
-
-  enemies.forEach(e => {
-    let p = screen(e.x, e.y);
-    const img = e.element === 'fire' ? imgSlimeFire : imgSlimeIce;
-    if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, p.x - 25, p.y - 40, 50, 50);
-    else { ctx.fillStyle = e.element === 'fire' ? '#e74c3c' : '#3498db'; ctx.beginPath(); ctx.arc(p.x, p.y - 15, 20, 0, Math.PI*2); ctx.fill(); }
-  });
-
-  if (dungeonMiniBoss && dungeonMiniBoss.hp > 0) {
-    let p = screen(dungeonMiniBoss.x, dungeonMiniBoss.y);
-    if (imgSlimeBoss.complete && imgSlimeBoss.naturalWidth > 0) ctx.drawImage(imgSlimeBoss, p.x - 40, p.y - 70, 80, 80);
-    else { ctx.fillStyle = '#9b59b6'; ctx.beginPath(); ctx.arc(p.x, p.y - 20, 35, 0, Math.PI*2); ctx.fill(); }
-    
-    ctx.fillStyle = '#e74c3c'; ctx.fillRect(p.x - 25, p.y - 85, 50, 8);
-    ctx.fillStyle = '#fff'; ctx.fillRect(p.x - 25, p.y - 85, 50 * (dungeonMiniBoss.hp / dungeonMiniBoss.maxHp), 8);
-  }
-
-  projectiles.forEach(p => {
-    let pos = screen(p.x, p.y);
-    ctx.fillStyle = p.element === 'ice' ? '#a8e6cf' : '#ff7675';
-    ctx.beginPath(); ctx.arc(pos.x, pos.y - 20, 8, 0, Math.PI*2); ctx.fill();
-  });
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
-  ctx.beginPath();
-  ctx.rect(0, 0, W, H);
-  ctx.arc(W/2, H*0.53, 250, 0, Math.PI*2, true); 
-  ctx.fill();
-  ctx.restore();
-}
-
-function enterDungeon() {
-  if(!data.hasStaff) { toast('Craft a Magic Staff first!'); return; }
-  gameState = 'DUNGEON'; data.inventory.health = 100;
-  player.x = Math.floor(DUNGEON_SIZE/2); player.y = Math.floor(DUNGEON_SIZE/2);
-  player.px = player.x; player.py = player.y; player.targetX = player.x; player.targetY = player.y;
-  generateDungeon();
-  $('btn-dungeon').textContent = '🏃 Flee';
-  updateUI();
-}
-
-function exitDungeon(success) {
-  gameState = 'HUB'; enemies = []; projectiles = []; dungeonChest = null; dungeonPortal = null; dungeonMiniBoss = null;
-  $('btn-dungeon').textContent = '⚔️ Dungeon';
-  if (success) { toast('Dungeon Cleared!'); } 
-  else {
-    let home = data.structures.find(s => s.type === 'cottage') || {x:14,y:15};
-    player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y;
-    toast('You died! Respawned at home.');
-  }
-  updateUI();
-}
-
-function updateDungeon(){
-  if (shieldActive > 0) shieldActive--;
-  if (shieldCooldown > 0) shieldCooldown--;
-  
-  if (dungeonStarted && enemies.length === 0 && !dungeonPortal && !dungeonMiniBoss) {
-    for(let i=0; i<4; i++) {
-      let ex, ey;
-      do { ex = Math.floor(Math.random() * (DUNGEON_SIZE-2)) + 1; ey = Math.floor(Math.random() * (DUNGEON_SIZE-2)) + 1; } while(dungeonGrid[ey][ex].type === 'wall');
-      enemies.push({ x: ex, y: ey, hp: 2, element: Math.random()>0.5?'fire':'ice', type: 'normal' });
-    }
-  }
-
-  let nearest = null; let minDist = 5;
-  const allTargets = [...enemies, ...(dungeonMiniBoss && dungeonMiniBoss.hp > 0 ? [dungeonMiniBoss] : [])];
-  
-  allTargets.forEach(e => { let d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y); if (d < minDist) { minDist = d; nearest = e; } });
-  if (nearest && frame % 25 === 0) projectiles.push({x: player.x, y: player.y, target: nearest, element: characters.find(c => c.id === data.activeCharacter).element});
-  
-  projectiles = projectiles.filter(p => {
-    if (!allTargets.includes(p.target)) return false;
-    p.x += Math.sign(p.target.x - p.x); p.y += Math.sign(p.target.y - p.y);
-    if (p.x === p.target.x && p.y === p.target.y) {
-      let dmg = 1; 
-      if (p.element === 'ice' && p.target.element === 'fire') dmg = 2; 
-      if (p.element === 'fire' && p.target.element === 'ice') dmg = 2;
-      p.target.hp -= dmg; return false;
-    }
-    return true;
-  });
-
-  enemies.forEach((e, i) => {
-    if (e.hp <= 0) { enemies.splice(i, 1); data.inventory.crystal += 5; toast('+5 💎'); saveData(); return; }
-    if (e.x !== player.x) e.x += Math.sign(player.x - e.x); else if (e.y !== player.y) e.y += Math.sign(player.y - e.y);
-    if (e.x === player.x && e.y === player.y) {
-      if (shieldActive > 0) { enemies.splice(i, 1); toast('🛡️ Blocked!'); return; }
-      data.inventory.health -= 10; enemies.splice(i, 1); toast('Hit!'); updateUI();
-      if (data.inventory.health <= 0) exitDungeon(false);
-    }
-  });
-
-  if (dungeonMiniBoss && dungeonMiniBoss.hp > 0) {
-    if (dungeonMiniBoss.hp <= 0) {
-      dungeonChest = {x: dungeonMiniBoss.x, y: dungeonMiniBoss.y};
-      dungeonMiniBoss = null;
-      toast('Mini-Boss defeated!');
-    } else {
-      if (dungeonMiniBoss.x !== player.x) dungeonMiniBoss.x += Math.sign(player.x - dungeonMiniBoss.x); 
-      else if (dungeonMiniBoss.y !== player.y) dungeonMiniBoss.y += Math.sign(player.y - dungeonMiniBoss.y);
-      if (dungeonMiniBoss.x === player.x && dungeonMiniBoss.y === player.y) {
-        data.inventory.health -= 20; toast('Boss hit!'); updateUI();
-        if (data.inventory.health <= 0) exitDungeon(false);
-      }
-    }
-  }
-
-  if (dungeonChest && player.x === dungeonChest.x && player.y === dungeonChest.y) {
-    data.inventory.crystal += 50; toast('+50 💎 from Chest!'); dungeonChest = null; saveData();
-  }
-
-  if (dungeonPortal && player.x === dungeonPortal.x && player.y === dungeonPortal.y) exitDungeon(true);
-
-  if (dungeonStarted && enemies.length === 0 && !dungeonPortal && !dungeonMiniBoss) {
-    dungeonPortal = {x: Math.floor(DUNGEON_SIZE/2), y: Math.floor(DUNGEON_SIZE/2)};
-    toast('Portal spawned! Find it.');
-  }
-}
-
+// --- INTERACTION ---
 function move(dx,dy){
   if(player.walkProgress < 0.5 || isSleeping) return; 
   let nx = player.targetX + dx; 
   let ny = player.targetY + dy;
   
-  if (gameState === 'HUB') {
-    if(nx<0||ny<0||nx>=cols||ny>=rows)return;
-    if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
-    if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
-  } else {
-    if(nx<0||ny<0||nx>=DUNGEON_SIZE||ny>=DUNGEON_SIZE)return;
-    if (dungeonGrid[ny][nx].type === 'wall') return;
-    if (dungeonGrid[ny][nx].type === 'fake_wall') { dungeonGrid[ny][nx].type = 'floor'; toast('Secret passage found!'); }
-    
-    if (!dungeonStarted) {
-      dungeonStarted = true;
-      toast('Slimes appear from the shadows!');
-    }
-  }
-
+  if(nx<0||ny<0||nx>=cols||ny>=rows)return;
+  if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
+  if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
+  
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
   player.px = player.x; player.py = player.y; 
   player.targetX = nx; player.targetY = ny; 
@@ -478,16 +280,9 @@ function renderHeroes() {
 }
 
 $('btn-heroes').onclick = () => { renderHeroes(); $('panel-heroes').classList.add('open'); };
-$('btn-swap').onclick = () => {
-  data.activeCharacter = data.activeCharacter === 'zen' ? 'luna' : 'zen';
-  toast(`Swapped to ${data.activeCharacter.toUpperCase()}!`);
-  saveData();
-};
 
 $('btn-shop').onclick=()=>{ $('shop-diamonds').textContent=data.inventory.crystal; $('panel-shop').classList.add('open'); let html = ''; characters.forEach(c=>{ const owned=data.ownedCharacters.includes(c.id); html += `<div class="character-card" style="${owned?'opacity:0.5':''}"><div class="character-avatar" style="background-image: url('images/${c.id}.png');"></div><b>${c.name}</b><small>${owned ? 'Owned' : '💎 '+c.price}</small>${!owned ? `<button onclick="buyChar('${c.id}', ${c.price})">Unlock</button>` : ''}</div>`; }); $('shop-list').innerHTML = html; };
 $('btn-craft').onclick=()=>{ updateUI(); $('panel-craft').classList.add('open'); };
-$('btn-dungeon').onclick=()=>{ if (gameState === 'HUB') enterDungeon(); else exitDungeon(false); };
-$('btn-shield').onclick=()=>{ if (shieldCooldown <= 0) { shieldActive = 180; shieldCooldown = 300; toast('🛡️ Shield raised!'); } };
 $('craft-staff').onclick=()=>{ if(data.inventory.wood>=10 && !data.hasStaff){ data.inventory.wood-=10; data.hasStaff=true; toast('🪄 Staff crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-sword').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasSword){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasSword=true; toast('🗡️ Sword crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-shield').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasShield){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasShield=true; toast('🛡️ Shield crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
@@ -505,29 +300,49 @@ addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].incl
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
 function updateUI(){ $('health').textContent=data.inventory.health; $('wood').textContent=data.inventory.wood; $('stone').textContent=data.inventory.stone; $('crystal').textContent=data.inventory.crystal; $('fruit').textContent=data.inventory.fruit; }
 
+// --- MAIN LOOP ---
 function draw(){
   ctx.clearRect(0,0,W,H);
   ctx.save();
   if (screenShake > 0) { const sx = (Math.random() - 0.5) * screenShake; const sy = (Math.random() - 0.5) * screenShake; ctx.translate(sx, sy); screenShake *= 0.85; if (screenShake < 0.5) screenShake = 0; }
 
-  if (gameState === 'HUB') {
-    let sky=ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,'#c5edff'); sky.addColorStop(.42,'#d9edc0'); sky.addColorStop(1,'#b8d985'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
-    for(let sum=0;sum<20;sum++){ for(let dx=-10;dx<=10;dx++){ let dy=sum-10-dx; let x=Math.round(player.x)+dx, y=Math.round(player.y)+dy; if(x>=0 && y>=0 && x<cols && y<rows){ let p=screen(x,y); if(p.x > -tileW && p.x < W+tileW && p.y > -tileH*3 && p.y < H+tileH*2) drawMapTile(x,y); } } }
-    drawStructures();
-    let home = data.structures.find(s => s.type === 'cottage');
-    if (home) { let hPos = screen(home.x, home.y); let pPos = screen(player.x, player.y); let angle = Math.atan2(hPos.y - pPos.y, hPos.x - pPos.x); let dist = Math.hypot(hPos.x - pPos.x, hPos.y - pPos.y); if (dist > 150) { ctx.save(); ctx.translate(pPos.x + Math.cos(angle) * 80, pPos.y - 30 + Math.sin(angle) * 80); ctx.rotate(angle + Math.PI/2); ctx.fillStyle = 'rgba(255, 215, 0, 0.8)'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill(); ctx.restore(); } }
-    drawCharacter();
-  } else {
-    drawDungeon(); drawCharacter(); updateDungeon();
-  }
+  let sky=ctx.createLinearGradient(0,0,0,H); 
+  if (timeOfDay < 0.4) { sky.addColorStop(0,'#c5edff'); sky.addColorStop(.42,'#d9edc0'); sky.addColorStop(1,'#b8d985'); }
+  else if (timeOfDay < 0.6) { sky.addColorStop(0,'#ff9a9e'); sky.addColorStop(.42,'#fecfef'); sky.addColorStop(1,'#a1c4fd'); }
+  else if (timeOfDay < 0.9) { sky.addColorStop(0,'#0f2027'); sky.addColorStop(.42,'#203a43'); sky.addColorStop(1,'#2c5364'); }
+  else { sky.addColorStop(0,'#ffb8d2'); sky.addColorStop(.42,'#ffeaa7'); sky.addColorStop(1,'#b8d985'); }
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
+
+  for(let sum=0;sum<20;sum++){ for(let dx=-10;dx<=10;dx++){ let dy=sum-10-dx; let x=Math.round(player.x)+dx, y=Math.round(player.y)+dy; if(x>=0 && y>=0 && x<cols && y<rows){ let p=screen(x,y); if(p.x > -tileW && p.x < W+tileW && p.y > -tileH*3 && p.y < H+tileH*2) drawMapTile(x,y); } } }
+  drawStructures();
+  
+  let home = data.structures.find(s => s.type === 'cottage');
+  if (home) { let hPos = screen(home.x, home.y); let pPos = screen(player.x, player.y); let angle = Math.atan2(hPos.y - pPos.y, hPos.x - pPos.x); let dist = Math.hypot(hPos.x - pPos.x, hPos.y - pPos.y); if (dist > 150) { ctx.save(); ctx.translate(pPos.x + Math.cos(angle) * 80, pPos.y - 30 + Math.sin(angle) * 80); ctx.rotate(angle + Math.PI/2); ctx.fillStyle = 'rgba(255, 215, 0, 0.8)'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill(); ctx.restore(); } }
+  
+  drawCharacter();
   ctx.restore();
   
-  if (!isSleeping && gameState === 'HUB') {
+  if (!isSleeping) {
     timeOfDay += 1 / 7200;
     if (timeOfDay >= 1) timeOfDay = 0;
-    if (timeOfDay > 0.6 && timeOfDay < 0.62) { isSleeping = true; $('sleep-overlay').style.display = 'flex'; setTimeout(() => { for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) { let z = world[y][x]; if (z.kind === 'flower') continue; let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r); let kind='empty'; if(r<0.08) kind='tree'; else if(r<0.15) kind='logs'; else if(r<0.20) kind='rock'; else if(r<0.24) kind='fruit'; else if(r<0.26) kind='crystal'; else if(r < 0.65) kind='empty'; z.kind = kind; z.covered = (kind !== 'empty'); } let home = data.structures.find(s => s.type === 'cottage'); if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; } timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!'); }, 3000); }
+    if (timeOfDay > 0.6 && timeOfDay < 0.62) { 
+      isSleeping = true; $('sleep-overlay').style.display = 'flex'; 
+      setTimeout(() => { 
+        for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) { 
+          let z = world[y][x]; if (z.kind === 'flower') continue; 
+          let r=Math.sin(x*127.1+y*311.7)*43758.5453; r=r-Math.floor(r); 
+          let kind='empty'; if(r<0.08) kind='tree'; else if(r<0.15) kind='logs'; else if(r<0.20) kind='rock'; else if(r<0.24) kind='fruit'; else if(r<0.26) kind='crystal'; else if(r < 0.65) kind='empty'; 
+          z.kind = kind; z.covered = (kind !== 'empty'); 
+        } 
+        let home = data.structures.find(s => s.type === 'cottage'); 
+        if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; } 
+        timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!'); 
+      }, 3000); 
+    }
   }
-  if (!isSleeping) { let icon = $('sky-indicator'); if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄'; }
+  
+  let icon = $('sky-indicator'); if (timeOfDay < 0.4) icon.textContent = '☀️'; else if (timeOfDay < 0.6) icon.textContent = '🌅'; else if (timeOfDay < 0.9) icon.textContent = '🌙'; else icon.textContent = '🌄'; 
+  
   frame++; requestAnimationFrame(draw);
 }
 
