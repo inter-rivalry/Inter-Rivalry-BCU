@@ -234,7 +234,6 @@ function move(dx,dy){
   player.x = nx; player.y = ny;
   moveCooldown = 10; 
   
-  // Pop bubble immediately on this new tile
   if(world[ny][nx].covered && !world[ny][nx].popping) popAt(nx, ny);
 }
 
@@ -272,13 +271,16 @@ canvas.addEventListener('pointerdown',e=>{
   
   if(best && bd<85){
     let dx=best.x-player.x, dy=best.y-player.y;
+    let dist = Math.abs(dx) + Math.abs(dy);
     
-    // If clicking a bubble, pop it instantly from a distance
-    if(world[best.y][best.x].covered && !world[best.y][best.x].popping){
+    if(world[best.y][best.x].covered){
+      if (dist > 2) {
+        toast('Explore a little closer first!'); // The distance limit is back
+        return;
+      }
       popAt(best.x, best.y);
     } 
-    // If clicking adjacent empty ground, step there
-    else if(Math.abs(dx)+Math.abs(dy)===1){
+    else if(dist === 1){
       move(dx,dy);
     }
   }
@@ -354,7 +356,7 @@ function draw(){
           z.kind = kind; z.covered = (kind !== 'empty'); 
         } 
         let home = data.structures.find(s => s.type === 'cottage'); 
-        if (home) { player.x = home.x; player.y = home.y; player.px = home.x; player.py = home.y; player.targetX = home.x; player.targetY = home.y; } 
+        if (home) { player.x = home.x; player.y = home.y; } 
         timeOfDay = 0; isSleeping = false; $('sleep-overlay').style.display = 'none'; toast('☀️ A new day begins!'); 
       }, 3000); 
     }
