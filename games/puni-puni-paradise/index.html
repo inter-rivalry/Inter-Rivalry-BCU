@@ -23,7 +23,7 @@
       <div class="top-actions">
         <button id="btn-demolish" class="ui-btn" style="background:#fff; color:#e74c3c;">🚧 Demolish</button>
         <button id="btn-heroes" class="ui-btn" style="background:#ffeaa7;">👤 Heroes</button>
-        <button id="btn-shop" class="ui-btn">✨ Shop</button>
+        <button id="shop-open" class="ui-btn">✨ Shop</button>
       </div>
     </div>
 
@@ -33,32 +33,21 @@
         <div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
       </div>
       <div class="action-buttons">
-        <button id="btn-craft" class="ui-btn">🔨 Craft</button>
-        <button id="btn-enter-dungeon" class="ui-btn" style="display:none; background:#ff9cce; animation:pulse 1.5s infinite;">⚔️ Enter Dungeon</button>
+        <button id="build" class="ui-btn">🔨 Craft</button>
+        <button id="btn-enter-dungeon" class="ui-btn" style="display:none; background:#ff9cce;">⚔️ Dungeon</button>
       </div>
     </div>
 
-    <!-- FLOOR SELECT MENU -->
-    <div id="panel-floor" class="slide-panel">
-      <div class="panel-header"><h2>⚔️ Select Dungeon</h2><button class="close-panel" onclick="document.getElementById('panel-floor').classList.remove('open')">✕</button></div>
-      <div class="crafting-list">
-        <div class="craft-item" style="cursor:pointer; border-color:#ff9cce;" onclick="startDungeon(1)">
-          <div style="font-size:40px;">🌑</div>
-          <b>Floor 1: Shadowfall</b>
-          <small>Lvl 1</small>
-        </div>
-      </div>
+    <!-- PANELS -->
+    <div id="panel-shop" class="slide-panel">
+      <div class="panel-header"><h2>✨ Character Shop</h2><button class="close-panel" onclick="document.getElementById('panel-shop').classList.remove('open')">✕</button></div>
+      <div id="character-list" class="character-list"></div>
+      <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
     </div>
 
     <div id="panel-heroes" class="slide-panel">
       <div class="panel-header"><h2>👤 My Heroes</h2><button class="close-panel" onclick="document.getElementById('panel-heroes').classList.remove('open')">✕</button></div>
       <div id="heroes-list" class="character-list"></div>
-    </div>
-
-    <div id="panel-shop" class="slide-panel">
-      <div class="panel-header"><h2>✨ Character Shop</h2><button class="close-panel" onclick="document.getElementById('panel-shop').classList.remove('open')">✕</button></div>
-      <div id="shop-list" class="character-list"></div>
-      <div class="diamond-balance">💎 <b id="shop-diamonds">0</b> diamonds</div>
     </div>
 
     <div id="panel-craft" class="slide-panel">
@@ -81,6 +70,5 @@
     <div id="toast" class="toast"></div>
   </main>
   <script src="game.js"></script>
-  <script src="dungeon.js"></script>
 </body>
 </html>
