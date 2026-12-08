@@ -407,27 +407,59 @@
     });
   });
 
-  // Back to Floor Menu
+   // --- BACK TO FLOOR MENU LOGIC ---
   $("btn-back-floor").addEventListener("click", () => {
     const list = $("floor-menu-list");
     list.innerHTML = ""; 
-    const visited = save.visitedFloors || [1];
+    
+    // Ensure Floor 1 is always visited so the menu isn't empty
+    if (!save.visitedFloors || save.visitedFloors.length === 0) {
+      save.visitedFloors = [1];
+    }
+    
+    const visited = save.visitedFloors;
+    
     visited.forEach(floorNum => {
       const floorData = floors[floorNum - 1];
-      if (!floorData) return;
+      if (!floorData) return; // Skip if the floor doesn't exist in data
+      
       const btn = document.createElement("button");
       btn.textContent = `Floor ${floorNum}: ${floorData.name}`;
-      btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer;";
-      if (floor.id === floorNum) { btn.style.background = "#8d78d2"; btn.style.borderColor = "#ff9cce"; }
+      // Basic inline styles to ensure it looks good
+      btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer; width:100%; text-align:left; margin-bottom:5px;";
+      
+      // Highlight the current floor
+      if (floor.id === floorNum) {
+        btn.style.background = "#8d78d2";
+        btn.style.borderColor = "#ff9cce";
+        btn.innerHTML += " (Current)";
+      }
+      
       btn.onclick = () => {
-        if (floor.id !== floorNum) { changeFloor(floorNum); showToast(`Returned to Floor ${floorNum}`); }
+        if (floor.id !== floorNum) {
+          changeFloor(floorNum);
+          showToast(`Returned to Floor ${floorNum}`);
+        }
+        $("floor-menu").hidden = true;
+      };
+      
+      list.appendChild(btn);
+    });
+    
+    // If somehow it's still empty, add a fallback button for Floor 1
+    if (list.children.length === 0) {
+      const btn = document.createElement("button");
+      btn.textContent = `Floor 1: Mossy Entrance`;
+      btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#8d78d2; color:#fff; font-weight:bold; cursor:pointer; width:100%;";
+      btn.onclick = () => {
+        changeFloor(1);
         $("floor-menu").hidden = true;
       };
       list.appendChild(btn);
-    });
+    }
+    
     $("floor-menu").hidden = false;
   });
-  $("close-floor-menu").addEventListener("click", () => { $("floor-menu").hidden = true; });
 
   updateHud();
   if(save.unlockedFloor<floor.id){floorIndex=0;floor=floors[0];player.x=floor.start[0];player.y=floor.start[1];}
