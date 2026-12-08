@@ -213,9 +213,9 @@ function drawCharacter(){
   ctx.restore();
 }
 
-// --- INTERACTION (Strict step-by-step, no gliding) ---
+// --- INTERACTION ---
 function move(dx,dy){
-  if(moveCooldown > 0) return; // MUST wait for the current step to finish
+  if(moveCooldown > 0) return; 
   let nx = player.x + dx; 
   let ny = player.y + dy;
   
@@ -241,7 +241,9 @@ function popAt(x,y){
   let z=world[y]?.[x];if(!z||!z.covered||z.popping)return;
   let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Explore a little closer first!');return}
   z.popping=true;z.popAt=performance.now(); screenShake = 4;
+  
   if(soundOn){ try{ let ctxS = new (window.AudioContext||window.webkitAudioContext)(); let o=ctxS.createOscillator(),g=ctxS.createGain(); o.type='sine'; o.frequency.setValueAtTime(800, ctxS.currentTime); o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15); g.gain.setValueAtTime(0.2, ctxS.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2); o.connect(g); g.connect(ctxS.destination); o.start(); o.stop(ctxS.currentTime+0.21); }catch(e){} }
+
   setTimeout(()=>{
     if(!z.popping)return;
     const foundKind=z.kind; z.covered=false;z.popping=false;
@@ -266,7 +268,6 @@ canvas.addEventListener('pointerdown',e=>{
     let dx=best.x-player.x, dy=best.y-player.y;
     let dist = Math.abs(dx) + Math.abs(dy);
     
-    // 1. DEMOLISH MODE
     if (demolishMode) {
       let structIndex = data.structures.findIndex(s => {
         if (s.type === 'cottage' || s.type === 'portal') return (best.x === s.x || best.x === s.x + 1) && (best.y === s.y || best.y === s.y + 1);
@@ -293,7 +294,6 @@ canvas.addEventListener('pointerdown',e=>{
       return;
     }
 
-    // 2. NORMAL POP LOGIC
     if(world[best.y][best.x].covered){
       if (dist > 2) {
         toast('Explore a little closer first!'); 
@@ -337,7 +337,6 @@ window.buyChar = (id, price) => {
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].includes(k))move(0,-1);if(['arrowdown','s'].includes(k))move(0,1);if(['arrowleft','a'].includes(k))move(-1,0);if(['arrowright','d'].includes(k))move(1,0)});
 
-// DEMOLISH TOGGLE
 $('btn-demolish').onclick = () => {
   demolishMode = !demolishMode;
   if (demolishMode) {
