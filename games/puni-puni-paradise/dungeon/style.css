@@ -4,7 +4,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10152b;col
 body{overscroll-behavior:none}
 #dungeon-shell{position:relative;width:100%;height:100%;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#34466c 0%,#17213d 52%,#0b1023 100%)}
 #game{display:block;width:100%;height:100%;touch-action:none}
-.topbar{position:absolute;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(180deg,rgba(7,10,25,.82),rgba(7,10,25,0));pointer-events:none}
+.topbar{position:absolute;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(12px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(180deg,rgba(7,10,25,.82),rgba(7,10,25,0));pointer-events:none;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
 .brand-mark{display:grid;place-items:center;width:35px;height:35px;border:1px solid #a6b9ff88;border-radius:12px;background:#829bff22;color:#fff0b8;font-size:21px;box-shadow:0 0 18px #a8b8ff33}
 .brand strong{display:block;font-size:clamp(10px,2.5vw,13px);letter-spacing:.12em;white-space:nowrap}
@@ -33,3 +33,4 @@ body{overscroll-behavior:none}
 .floor-card button{margin-top:8px;padding:11px 16px;border:0;border-radius:13px;background:linear-gradient(90deg,#9fffe0,#ffe49a);color:#202945;font-weight:900}
 @media(min-width:800px){.touch-controls{opacity:.68}.bottom-hud{left:22px;bottom:20px}.objective{top:86px}}
 @media(max-width:520px){.brand-mark{width:31px;height:31px}.stats{gap:4px}.stat{padding:6px 8px}.exit-button{padding:8px 9px}.objective{top:70px;font-size:11px}.controls-hint{max-width:145px;line-height:1.35}}
+#floor-menu-list button:hover { background: #6c82b9 !important; }
