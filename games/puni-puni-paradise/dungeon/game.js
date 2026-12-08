@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const TILE_W = 180, TILE_H = 96, WALL_H = 58;
   const floors = window.DUNGEON_FLOORS;
+  
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
   save.collectedBubbles = save.collectedBubbles || [];
@@ -13,17 +14,22 @@
   save.visitedFloors = save.visitedFloors || [1];
   save.playerByFloor = save.playerByFloor || {};
   save.unlockedFloor = save.unlockedFloor || 1;
+
   let floorIndex = Math.max(0, Math.min(floors.length-1, (save.currentFloor||1)-1));
   let floor = floors[floorIndex];
   const savedPosition = save.playerByFloor?.[floor.id];
-  let player = {x:savedPosition?.x ?? floor.start[0],y:savedPosition?.y ?? floor.start[1],moving:false,frame:0,dir:"down"};
+  let player = {x:savedPosition?.x ?? floor.start[0], y:savedPosition?.y ?? floor.start[1], moving:false, frame:0, dir:"down"};
   let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
   const bubblePops = new Map();
   let camera = {x:0,y:0};
-  let sprite = new Image(), walkSprites = [];
+  
+  let sprite = new Image();
+  let walkSprites = [];
   const chestImage = new Image(); chestImage.src = "games/chest.png";
   const stairsImage = new Image(); stairsImage.src = "games/steps.png";
   const diamondImage = new Image(); diamondImage.src = "games/diamond.png";
+  const imgTree = new Image(); imgTree.src = '../images/tree.png';
+  
   const characterId = mainData.activeCharacter || "zen";
   sprite.src = `../images/${characterId}.png`;
   for(let i=1;i<=4;i++){ const img=new Image(); img.src=`../images/${characterId}_walk_${i}.png`; walkSprites.push(img); }
@@ -35,6 +41,7 @@
   if(!isStartValid()) { player.x=floor.start[0]; player.y=floor.start[1]; }
   const collected = (kind,id) => (kind==="bubble"?save.collectedBubbles:save.collectedTreasures).includes(`${floor.id}:${id}`);
   const keyFor = (kind,id) => `${floor.id}:${id}`;
+
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio||1,2);
     canvas.width = Math.floor(canvas.clientWidth*dpr);
@@ -50,10 +57,7 @@
     camera.x=s.w/2-p.x; camera.y=s.h/2-p.y+20;
   }
   function screenPoint(x,y,z=0){const p=iso(x,y,z);return {x:p.x+camera.x,y:p.y+camera.y};}
-  function roundedRect(x,y,w,h,r,fill,stroke){
-    ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
-    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
-  }
+  
   function polygon(points, fill, stroke=null, lineWidth=1){
     ctx.beginPath();
     ctx.moveTo(points[0].x,points[0].y);
@@ -70,75 +74,59 @@
       {x:p.x-halfW,y:p.y}
     ],fill,stroke,1);
   }
+
   function drawTile(x,y,type){
     const p=screenPoint(x+.5,y+.5);
     const halfW=TILE_W/2-1, halfH=TILE_H/2-1;
     const palette=floor.palette||{};
     const ground=((x+y)%2===0)?(palette.ground||'#617d68'):(palette.groundAlt||palette.ground||'#6d8b72');
 
-    // Give every tile a small visible side so the map reads as an isometric world.
-    if(type==='#'){
-      const topY=p.y-halfH;
-      const wallTop=palette.wallTop||'#54776b';
-      const wall=palette.wall||'#344d48';
-      const h=WALL_H;
-      polygon([
-        {x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},
-        {x:p.x,y:p.y+halfH+h},{x:p.x-halfW,y:p.y+h}
-      ],wall,'rgba(0,0,0,.18)');
-      polygon([
-        {x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},
-        {x:p.x+halfW,y:p.y+h},{x:p.x,y:p.y+halfH+h}
-      ],wallTop,'rgba(0,0,0,.2)');
-      tileDiamond({x:p.x,y:topY+halfH},halfW,halfH,wallTop,'rgba(255,255,255,.12)');
+    if(type==='#' || type === 'O'){
+      const depth = 30;
+      polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}], '#4a4e69', '#22223b');
+      polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}], '#3a3e59', '#1a1a2b');
+      tileDiamond(p,halfW,halfH,'#6a6e89','#22223b');
       return;
     }
 
-    const depth=10;
-    polygon([
-      {x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},
-      {x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}
-    ],'rgba(18,31,38,.48)');
-    polygon([
-      {x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},
-      {x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}
-    ],'rgba(12,25,34,.58)');
+    const depth = 22; 
+    polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}], '#6b9e46', '#588537');
+    polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}], '#538236', '#416b28');
+    tileDiamond(p,halfW,halfH, ground, 'rgba(0,0,0,0.1)');
+    
+    ctx.strokeStyle='#9ee076';ctx.lineWidth=3;ctx.beginPath();
+    ctx.moveTo(p.x-halfW+6,p.y+2);ctx.lineTo(p.x-25,p.y+halfH-4);
+    ctx.lineTo(p.x,p.y+halfH-2);ctx.lineTo(p.x+25,p.y+halfH-4);ctx.lineTo(p.x+halfW-6,p.y+2);ctx.stroke();
 
     if(type==='~'){
       tileDiamond(p,halfW,halfH,palette.water||'#477e91','rgba(190,240,255,.22)');
-      ctx.save();ctx.strokeStyle='rgba(220,250,255,.26)';ctx.lineWidth=2;
-      const wave=Math.sin(performance.now()/650+x*.8+y)*5;
-      ctx.beginPath();ctx.moveTo(p.x-25,p.y-wave);ctx.lineTo(p.x+10,p.y-8-wave);ctx.stroke();
-      ctx.restore();
     } else if(type==='='){
       tileDiamond(p,halfW,halfH,'#92734e','#c8a878');
-      ctx.save();ctx.strokeStyle='rgba(54,39,27,.55)';ctx.lineWidth=3;
-      for(let i=-2;i<=2;i++){
-        ctx.beginPath();ctx.moveTo(p.x+i*18-18,p.y-10);ctx.lineTo(p.x+i*18+18,p.y+10);ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      tileDiamond(p,halfW,halfH,ground,'rgba(220,245,220,.12)');
-      ctx.save();ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
-      ctx.beginPath();ctx.moveTo(p.x-halfW+10,p.y);ctx.lineTo(p.x,p.y-halfH+6);ctx.lineTo(p.x+halfW-10,p.y);ctx.stroke();
-      ctx.restore();
     }
   }
+
   function drawStairs(x,y){
     if(stairsImage.complete && stairsImage.naturalWidth){
-      const w=139,h=110;ctx.drawImage(stairsImage,x-w/2,y-h+29,w,h);
+      const w = 120; 
+      const h = 120;
+      ctx.drawImage(stairsImage, x - w/2, y - h + 30, w, h);
     } else {
       ctx.save();ctx.translate(x,y-3);ctx.fillStyle="#d9c49a";
       for(let i=0;i<5;i++){ctx.fillRect(-48+i*5,-i*12,96-i*10,12);ctx.fillStyle="#fff0bd";}
       ctx.restore();
     }
-    ctx.fillStyle="#fff0b8";ctx.font="bold 13px system-ui";ctx.textAlign="center";ctx.fillText("NEXT",x,y-74);
+    ctx.fillStyle="#fff0b8";
+    ctx.font="bold 14px system-ui";
+    ctx.textAlign="center";
+    ctx.fillText("NEXT FLOOR", x, y - 80);
   }
+
   function drawSwitch(x,y){
     ctx.save();ctx.translate(x,y-4);ctx.fillStyle="#b9a3ff";ctx.shadowColor="#b9a3ff";ctx.shadowBlur=12;
     ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();
     ctx.shadowBlur=0;ctx.strokeStyle="#eee5ff";ctx.lineWidth=2;ctx.stroke();ctx.restore();
   }
+
   function drawBubble(p,z={}){
     const radius=TILE_W/2-35;
     const progress=z.popping?Math.min(1,(performance.now()-(z.popAt||0))/500):0;
@@ -153,7 +141,6 @@
     const glassGrad=ctx.createLinearGradient(-radius,-radius,radius,0);
     glassGrad.addColorStop(0,'rgba(255,255,255,.42)');glassGrad.addColorStop(.5,'rgba(200,255,255,.13)');glassGrad.addColorStop(1,'rgba(150,220,255,.22)');
     ctx.fillStyle=glassGrad;ctx.fill();
-    // The collectible diamond sits visibly inside the glass bubble.
     if(diamondImage.complete && diamondImage.naturalWidth){
       const diamondSize=radius*.92;
       ctx.save();ctx.globalAlpha=z.popping?Math.max(0,1-progress):1;
@@ -173,6 +160,7 @@
     }
     ctx.restore();
   }
+
   function drawPopBurst(p,z){
     const t=Math.min(1,(performance.now()-(z.popAt||0))/500);if(t>=1)return;
     const N=30;
@@ -182,12 +170,14 @@
       ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle=`hsl(${hue},100%,75%)`;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.restore();
     }
   }
+
   function drawTreasure(x,y,id){
     if(collected("treasure",id))return;
     const p=screenPoint(x+.5,y+.5,5);
     ctx.save();ctx.translate(p.x,p.y);
     if(chestImage.complete && chestImage.naturalWidth){
-      const w=82,h=76;ctx.drawImage(chestImage,-w/2,-h+20,w,h);
+      const w=80,h=80;
+      ctx.drawImage(chestImage,-w/2,-h+20,w,h);
     } else {
       ctx.fillStyle="#b97845";ctx.strokeStyle="#ffe5a2";ctx.lineWidth=2;
       ctx.fillRect(-24,-25,48,35);ctx.fillStyle="#e8b65e";ctx.fillRect(-26,-36,52,14);
@@ -195,25 +185,36 @@
     }
     ctx.restore();
   }
+
   function drawDecor(){
     floor.decor.forEach(([x,y,type],i)=>{
-      const p=screenPoint(x+.5,y+.5,3);ctx.save();ctx.translate(p.x,p.y);ctx.scale(1.5,1.5);
-      if(type==="crystal"){ctx.fillStyle="#9df6ff";ctx.shadowColor="#9df6ff";ctx.shadowBlur=13;ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(7,-3);ctx.lineTo(0,5);ctx.lineTo(-7,-3);ctx.closePath();ctx.fill();}
-      else if(type==="book"){ctx.fillStyle="#e9c58d";ctx.fillRect(-7,-9,14,11);ctx.strokeStyle="#694e61";ctx.strokeRect(-7,-9,14,11);}
-      else {ctx.fillStyle=type==="flower"?"#ffd9e8":type==="mushroom"?"#f2c4a4":"#8fc7a1";ctx.beginPath();ctx.ellipse(0,-4,6,9,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#f7e6c7";ctx.fillRect(-1,0,2,8);}
+      const p=screenPoint(x+.5,y+.5,3);ctx.save();ctx.translate(p.x,p.y);
+      if(type==="fern" || type==="tree"){
+        if(imgTree.complete && imgTree.naturalWidth) ctx.drawImage(imgTree, -40, -60, 80, 80);
+      } else if(type==="crystal"){
+        if(diamondImage.complete && diamondImage.naturalWidth) ctx.drawImage(diamondImage, -20, -30, 40, 40);
+      } else {
+        ctx.fillStyle=type==="flower"?"#ffd9e8":type==="mushroom"?"#f2c4a4":"#8fc7a1";
+        ctx.beginPath();ctx.ellipse(0,-4,6,9,0,0,Math.PI*2);ctx.fill();
+      }
       ctx.restore();
     });
   }
+
   function drawPlayer(){
     const p=screenPoint(player.x+.5,player.y+.5,0);
-    const frame=Math.floor(performance.now()/130)%walkSprites.length;
-    const img=player.moving&&walkSprites[frame]?.complete&&walkSprites[frame].naturalWidth?walkSprites[frame]:sprite;
+    let img = sprite; 
+    if (player.moving) {
+      const frame=Math.floor(performance.now()/130)%walkSprites.length;
+      if(walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) {
+        img = walkSprites[frame];
+      }
+    }
     ctx.save();
     ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+22,28,10,0,0,Math.PI*2);ctx.fill();
-    if(img.complete&&img.naturalWidth){
+    if(img.complete && img.naturalWidth){
       const h=260,w=220;ctx.drawImage(img,p.x-w/2,p.y-h+2,w,h);
     }else{
-      // Friendly fallback while the island character artwork loads or if it is unavailable.
       ctx.fillStyle="#f3c7b8";ctx.beginPath();ctx.arc(p.x,p.y-62,20,0,Math.PI*2);ctx.fill();
       ctx.fillStyle=characterId==="luna"?"#e875aa":"#5d9be9";ctx.beginPath();ctx.roundRect(p.x-19,p.y-48,38,54,12);ctx.fill();
       ctx.fillStyle="#f3c7b8";ctx.fillRect(p.x-25,p.y-34,9,30);ctx.fillRect(p.x+16,p.y-34,9,30);
@@ -221,12 +222,12 @@
     }
     ctx.restore();
   }
+
   function draw(){
     const s=worldSize();ctx.clearRect(0,0,s.w,s.h);
     const bg=ctx.createRadialGradient(s.w*.5,s.h*.42,20,s.w*.5,s.h*.5,Math.max(s.w,s.h)*.8);
     bg.addColorStop(0,"#41566a");bg.addColorStop(1,"#11172c");ctx.fillStyle=bg;ctx.fillRect(0,0,s.w,s.h);
     cameraOffset();
-    // Draw each tile and its objects in isometric depth order.
     const rows=floor.map.length, cols=floor.map[0]?.length||0;
     for(let sum=0;sum<rows+cols-1;sum++){
       for(let x=0;x<cols;x++){
@@ -257,11 +258,11 @@
       }
     }
     drawDecor();
-    // Soft edge vignette.
     const v=ctx.createRadialGradient(s.w/2,s.h/2,Math.min(s.w,s.h)*.2,s.w/2,s.h/2,Math.max(s.w,s.h)*.72);
     v.addColorStop(0,"#00000000");v.addColorStop(1,"#070b1d88");ctx.fillStyle=v;ctx.fillRect(0,0,s.w,s.h);
     requestAnimationFrame(draw);
   }
+
   function showToast(message){
     const el=$("toast");el.textContent=message;el.classList.add("show");
     clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),1700);
@@ -276,9 +277,12 @@
     $("objective").textContent=floor.description;
   }
   function saveAll(){save.currentFloor=floor.id;save.visitedFloors=[...new Set([...save.visitedFloors,floor.id])];save.playerByFloor=save.playerByFloor||{};save.playerByFloor[floor.id]={x:player.x,y:player.y};DungeonSave.writeDungeon(save);}
+  
   function isWalkable(x,y){
-    const t=tileAt(x,y);return t!=="#"&&t!=="~";
+    const t=tileAt(x,y);
+    return t!=="#" && t!=="~";
   }
+
   function finishBubblePop(index,floorId){
     const popKey=`${floorId}:${index}`;
     if(!bubblePops.has(popKey))return;
@@ -318,7 +322,7 @@
     }
     saveAll();updateHud();
   }
-  // Allow bubbles to be popped directly by clicking/tapping their visible artwork.
+  
   canvas.addEventListener("pointerdown",e=>{
     const rect=canvas.getBoundingClientRect();
     const px=e.clientX-rect.left, py=e.clientY-rect.top;
@@ -331,13 +335,21 @@
       if(dx*dx+dy*dy<=1){e.preventDefault();startBubblePop(i);return;}
     }
   },{passive:false});
+
   function move(dx,dy){
     const now=performance.now();
     if(now-moveCooldown<95)return;
     moveCooldown=now;
     const nx=player.x+dx, ny=player.y+dy;
-    // Keep movement inside the actual floor and allow every non-wall tile,
-    // including stone bridges, switches and the staircase.
+    
+    const tile = tileAt(nx,ny);
+    if (tile === "O") {
+      floor.map[ny] = floor.map[ny].substring(0, nx) + "." + floor.map[ny].substring(nx + 1);
+      showToast("Secret passage discovered!");
+      saveAll(); 
+      return; 
+    }
+
     if(nx<0||ny<0||nx>=floor.map[0].length||ny>=floor.map.length||!isWalkable(nx,ny)){
       player.moving=false;
       return;
@@ -346,6 +358,7 @@
     player.dir=dx<0?"left":dx>0?"right":dy<0?"up":"down";
     collectAt();saveAll();
   }
+  
   function changeFloor(id){
     const next=floors[id-1];if(!next)return;
     save.playerByFloor=save.playerByFloor||{};save.playerByFloor[floor.id]={x:player.x,y:player.y};
@@ -355,6 +368,7 @@
   }
   function showFloorCard(title,copy){$("card-title").textContent=title;$("card-copy").textContent=copy;$("floor-card").hidden=false;}
   $("card-close").addEventListener("click",()=>$("floor-card").hidden=true);
+  
   $("exit-button").addEventListener("click",()=>{
     saveAll();
     try{
@@ -365,11 +379,13 @@
     }catch(e){}
     window.location.href="../index.html";
   });
+
   window.addEventListener("keydown",e=>{
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     const keys={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
     if(keys[key]){e.preventDefault();move(...keys[key]);}
   });
+  
   document.querySelectorAll("[data-dir]").forEach(button=>{
     const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
     let repeat=null, pointerUsed=false;
@@ -386,11 +402,33 @@
     button.addEventListener("pointercancel",stop);
     window.addEventListener("pointerup",stop);
     button.addEventListener("click",e=>{
-      // Keyboard/assistive click fallback; pointer clicks were handled on pointerdown.
       if(pointerUsed){pointerUsed=false;return;}
       e.preventDefault();move(...dirs[button.dataset.dir]);
     });
   });
+
+  // Back to Floor Menu
+  $("btn-back-floor").addEventListener("click", () => {
+    const list = $("floor-menu-list");
+    list.innerHTML = ""; 
+    const visited = save.visitedFloors || [1];
+    visited.forEach(floorNum => {
+      const floorData = floors[floorNum - 1];
+      if (!floorData) return;
+      const btn = document.createElement("button");
+      btn.textContent = `Floor ${floorNum}: ${floorData.name}`;
+      btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer;";
+      if (floor.id === floorNum) { btn.style.background = "#8d78d2"; btn.style.borderColor = "#ff9cce"; }
+      btn.onclick = () => {
+        if (floor.id !== floorNum) { changeFloor(floorNum); showToast(`Returned to Floor ${floorNum}`); }
+        $("floor-menu").hidden = true;
+      };
+      list.appendChild(btn);
+    });
+    $("floor-menu").hidden = false;
+  });
+  $("close-floor-menu").addEventListener("click", () => { $("floor-menu").hidden = true; });
+
   updateHud();
   if(save.unlockedFloor<floor.id){floorIndex=0;floor=floors[0];player.x=floor.start[0];player.y=floor.start[1];}
   if(!save.visitedFloors.includes(floor.id))showFloorCard(`Welcome to ${floor.name}`,floor.subtitle);
