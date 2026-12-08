@@ -78,17 +78,39 @@
     ctx.save();ctx.translate(x,y-4);ctx.fillStyle="#b9a3ff";ctx.shadowColor="#b9a3ff";ctx.shadowBlur=12;
     ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fill();ctx.restore();
   }
-  function drawBubble(x,y,id){
-    if(collected("bubble",id))return;
-    const p=screenPoint(x+.5,y+.5,9), pulse=1+Math.sin(performance.now()/430+id)*.035;
-    ctx.save();ctx.translate(p.x,p.y);ctx.scale(pulse*1.7,pulse*1.7);
-    ctx.fillStyle="#baf8ff28";ctx.strokeStyle="#e6ffffc9";ctx.lineWidth=2;
-    ctx.beginPath();ctx.ellipse(0,-7,29,34,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.strokeStyle="#ffffffcc";ctx.lineWidth=2;ctx.beginPath();ctx.arc(-9,-21,11,3.5,5.4);ctx.stroke();
-    ctx.strokeStyle=floor.palette.accent;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(7,4,19,.2,2.1);ctx.stroke();
-    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(14,-22,4,0,Math.PI*2);ctx.fill();
-    ctx.restore();
+function drawBubble(p, z){
+  const radius = tileW/2 - 35; 
+  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
+  let scaleX = 1, scaleY = 1;
+  if (z.popping) {
+    if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
+    else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
   }
+  ctx.save(); ctx.translate(p.x, p.y - radius*0.5); ctx.scale(scaleX, scaleY);
+  ctx.beginPath(); ctx.arc(0, 0, radius, Math.PI, 0); ctx.lineTo(radius, radius*0.4); ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); ctx.lineTo(-radius, 0); ctx.closePath();
+  const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.4)'); glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
+  ctx.fillStyle = glassGrad; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 3; ctx.stroke();
+  if (!z.popping) {
+    ctx.beginPath(); ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill();
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < 6; i++){
+      const seed = i * 12.9898 + 78.233; const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
+      const gx = (rx1 - 0.5) * radius * 1.5; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
+      ctx.save(); ctx.globalAlpha = 0.4 + tw * 0.6; ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; ctx.beginPath(); ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); ctx.fill(); ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPopBurst(p, z){
+  const t = Math.min(1, (performance.now() - z.popAt) / 500); if (t >= 1) return;
+  const N = 30; 
+  for (let i = 0; i < N; i++){
+    const a = (i / N) * Math.PI * 2; const speed = 60 + Math.random() * 100; const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 50; const px = p.x + vx * t; const py = p.y - 40 + vy * t + 120 * t * t; const r = (1 - t) * 5 + 1; const hue = (i * 15 + t * 300) % 360;
+    ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = `hsl(${hue}, 100%, 75%)`; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill(); ctx.restore();
+  }
+}
   function drawTreasure(x,y,id){
     if(collected("treasure",id))return;
     const p=screenPoint(x+.5,y+.5,5);
