@@ -47,23 +47,85 @@
     ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
     if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
   }
-  function drawTile(x,y,type){
-    const p=screenPoint(x+.5,y+.5);
-    const pal=floor.palette;
-    ctx.beginPath();ctx.moveTo(p.x,p.y-TILE_H/2);ctx.lineTo(p.x+TILE_W/2,p.y);ctx.lineTo(p.x,p.y+TILE_H/2);ctx.lineTo(p.x-TILE_W/2,p.y);ctx.closePath();
-    const alt=((x+y)%2===0);
-    ctx.fillStyle=type==="~"?pal.water:(alt?pal.ground:pal.groundAlt);ctx.fill();
-    ctx.strokeStyle="#d9f4dc16";ctx.lineWidth=1;ctx.stroke();
-    if(type==="#"){
-      const top=p.y-TILE_H/2;
-      ctx.fillStyle=pal.wall;
-      ctx.beginPath();ctx.moveTo(p.x-TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x,p.y+WALL_H);ctx.lineTo(p.x-TILE_W/2,p.y+WALL_H/2);ctx.closePath();ctx.fill();
-      ctx.beginPath();ctx.moveTo(p.x+TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x,p.y+WALL_H);ctx.lineTo(p.x+TILE_W/2,p.y+WALL_H/2);ctx.closePath();ctx.fillStyle=pal.wallTop;ctx.fill();
-      ctx.beginPath();ctx.moveTo(p.x,top-TILE_H/2);ctx.lineTo(p.x+TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x-TILE_W/2,top);ctx.closePath();ctx.fillStyle=pal.wallTop;ctx.fill();
-    }
-    if(type==="S") drawStairs(p.x,p.y);
-    if(type==="X") drawSwitch(p.x,p.y);
-  }
+function drawMapTile(x,y){
+ let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
+ const gap=1; 
+ const diamond=[
+   {x:p.x,y:p.y-halfH+gap},
+   {x:p.x+halfW-gap,y:p.y},
+   {x:p.x,y:p.y+halfH-gap},
+   {x:p.x-halfW+gap,y:p.y}
+ ];
+ const dirt=z.terrain==='dirt';
+
+ if(dirt){
+   let dy = 12;
+   const sunkenDiamond=[
+     {x:p.x,y:p.y-halfH+gap+dy},
+     {x:p.x+halfW-gap,y:p.y+dy},
+     {x:p.x,y:p.y+halfH-gap+dy},
+     {x:p.x-halfW+gap,y:p.y+dy}
+   ];
+
+   polygon([
+     {x:p.x-halfW+gap,y:p.y+dy},
+     {x:p.x,y:p.y+halfH-gap+dy},
+     {x:p.x,y:p.y+halfH-gap},
+     {x:p.x-halfW+gap,y:p.y}
+   ], '#a88652', '#8c6c3d');
+
+   polygon([
+     {x:p.x,y:p.y+halfH-gap+dy},
+     {x:p.x+halfW-gap,y:p.y+dy},
+     {x:p.x+halfW-gap,y:p.y},
+     {x:p.x,y:p.y+halfH-gap}
+   ], '#8c6c3d', '#73552e');
+
+   polygon(sunkenDiamond, '#d1b078', '#b89556', 1);
+
+ } else {
+
+   const depth = 22;
+
+   // Left 3D stone side
+   polygon([
+     {x:p.x-halfW,y:p.y},
+     {x:p.x,y:p.y+halfH},
+     {x:p.x,y:p.y+halfH+depth},
+     {x:p.x-halfW,y:p.y+depth}
+   ], '#3E505C', '#344650');
+
+   // Right 3D stone side
+   polygon([
+     {x:p.x,y:p.y+halfH},
+     {x:p.x+halfW,y:p.y},
+     {x:p.x+halfW,y:p.y+depth},
+     {x:p.x,y:p.y+halfH+depth}
+   ], '#344650', '#2E414B');
+
+   // Alternating blue-grey slate floor
+   const tileColor = ((x+y)%2===0)
+     ? '#4F6671'
+     : '#3E505C';
+
+   polygon(diamond, tileColor, null, 0);
+
+   // Subtle stone highlights
+   ctx.strokeStyle='#6B8790';
+   ctx.lineWidth=1.5;
+   ctx.beginPath();
+   ctx.moveTo(p.x-halfW+4,p.y);
+   ctx.lineTo(p.x,p.y-halfH+2);
+   ctx.lineTo(p.x+halfW-4,p.y);
+   ctx.stroke();
+ }
+
+ if(z.covered){
+   if(z.kind !== 'empty') drawObject(p, z.kind, x, y);
+   drawBubble(p,z);
+   if(z.popping) drawPopBurst(p,z);
+   return;
+ }
   function drawStairs(x,y){
     if(stairsImage.complete && stairsImage.naturalWidth){
       const w=139,h=110;ctx.drawImage(stairsImage,x-w/2,y-h+29,w,h);
