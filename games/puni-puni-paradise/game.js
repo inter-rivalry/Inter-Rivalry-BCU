@@ -120,74 +120,71 @@ function drawMapTile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- EXACT OLD BUBBLE (DOMED OVAL) ---
+// --- THE EXACT BUBBLE FROM YOUR SCREENSHOT ---
 function drawBubble(p, z){
-  const rx = tileW * 0.47;
-  const ry = tileH * 1.02;
+  const radius = tileW * 0.42; // Perfect round size inside the block
+  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
+  let scaleX = 1, scaleY = 1;
   
-  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/460) : 0;
-  let scale = z.popping ? Math.max(.02, 1 - progress * 1.08) : 1;
-  
+  if (z.popping) {
+    if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
+    else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
+  }
+
   ctx.save(); 
-  ctx.translate(p.x, p.y - 14); 
-  ctx.scale(scale, scale); 
-  
-  // Soft glass shadow and dome
-  ctx.save(); 
-  ctx.shadowColor = '#dfffff99'; 
-  ctx.shadowBlur = 12;
-  let g = ctx.createRadialGradient(-rx*.38, -ry*.55, 3, 0, 0, rx*1.12);
-  g.addColorStop(0,'#ffffffa8'); 
-  g.addColorStop(.25,'#eaffff55'); 
-  g.addColorStop(.72,'#b7f8ef38'); 
-  g.addColorStop(1,'#76d9d955');
+  // Shift up slightly so the bottom flat edge sits on the grass
+  ctx.translate(p.x, p.y - 15); 
+  ctx.scale(scaleX, scaleY);
+
+  // 1. Clip to the bottom half to make it a perfect dome
+  ctx.beginPath();
+  ctx.rect(-radius*2, -radius*2, radius*4, radius*2); // Top half
+  ctx.clip();
+
+  // 2. Draw the perfect circle
   ctx.beginPath(); 
-  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI*2); 
-  ctx.fillStyle = g; 
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  
+  const glassGrad = ctx.createLinearGradient(0, -radius, 0, radius);
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)'); 
+  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.15)'); 
+  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.3)');
+  
+  ctx.fillStyle = glassGrad; 
   ctx.fill(); 
-  ctx.restore();
   
-  // White Rim
-  ctx.beginPath(); 
-  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI*2); 
-  ctx.strokeStyle = '#eaffffbd'; 
-  ctx.lineWidth = 3; 
-  ctx.stroke();
-  
-  // Highlight
-  ctx.beginPath(); 
-  ctx.ellipse(-rx*.23, -ry*.48, rx*.2, ry*.13, -.6, 0, Math.PI*2); 
-  ctx.fillStyle = '#ffffff9c'; 
-  ctx.fill();
-  
-  // Bottom glow
-  ctx.beginPath(); 
-  ctx.ellipse(rx*.42, ry*.05, rx*.08, ry*.35, .2, 0, Math.PI*2); 
-  ctx.fillStyle = '#ffffff44'; 
-  ctx.fill();
-  ctx.beginPath(); 
-  ctx.ellipse(0, ry*.78, rx*.78, ry*.14, 0, 0, Math.PI); 
-  ctx.strokeStyle = '#cfffff77'; 
-  ctx.lineWidth = 2; 
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; 
+  ctx.lineWidth = 5; 
   ctx.stroke();
 
-  // Crack lines on pop
-  if(z.popping){
-    ctx.strokeStyle = `rgba(255,255,255,${.9-progress*.45})`; 
-    ctx.lineWidth = 2.5; 
+  // 3. Add the thick white rim at the bottom
+  ctx.beginPath();
+  ctx.moveTo(-radius, 0);
+  ctx.lineTo(radius, 0);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // 4. Add the highlight
+  if (!z.popping) {
     ctx.beginPath(); 
-    ctx.moveTo(-8, -ry*.5); 
-    ctx.lineTo(1, -4); 
-    ctx.lineTo(-5, ry*.25); 
-    ctx.moveTo(1, -4); 
-    ctx.lineTo(17, -ry*.35); 
-    ctx.stroke();
+    ctx.ellipse(-radius*0.4, -radius*0.6, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); 
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; 
+    ctx.fill();
+    
+    // Tiny glitter
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < 5; i++){
+      const seed = i * 12.9898 + 78.233; const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
+      const gx = (rx1 - 0.5) * radius * 1.2; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
+      ctx.save(); ctx.globalAlpha = 0.4 + tw * 0.6; ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; ctx.beginPath(); ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); ctx.fill(); ctx.restore();
+    }
   }
   ctx.restore();
 }
 
 function drawPopBurst(p, z){
-  const t = Math.min(1, (performance.now() - z.popAt) / 460); if (t >= 1) return;
+  const t = Math.min(1, (performance.now() - z.popAt) / 500); if (t >= 1) return;
   const N = 30; 
   for (let i = 0; i < N; i++){
     const a = (i / N) * Math.PI * 2; const speed = 60 + Math.random() * 100; const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 50; const px = p.x + vx * t; const py = p.y - 40 + vy * t + 120 * t * t; const r = (1 - t) * 5 + 1; const hue = (i * 15 + t * 300) % 360;
