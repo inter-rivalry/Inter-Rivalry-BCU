@@ -18,10 +18,12 @@
   const savedPosition = save.playerByFloor?.[floor.id];
   let player = {x:savedPosition?.x ?? floor.start[0],y:savedPosition?.y ?? floor.start[1],moving:false,frame:0,dir:"down"};
   let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
+  const bubblePops = new Map();
   let camera = {x:0,y:0};
   let sprite = new Image(), walkSprites = [];
   const chestImage = new Image(); chestImage.src = "games/chest.png";
   const stairsImage = new Image(); stairsImage.src = "games/steps.png";
+  const diamondImage = new Image(); diamondImage.src = "games/diamond.png";
   const characterId = mainData.activeCharacter || "zen";
   sprite.src = `../images/${characterId}.png`;
   for(let i=1;i<=4;i++){ const img=new Image(); img.src=`../images/${characterId}_walk_${i}.png`; walkSprites.push(img); }
@@ -150,7 +152,16 @@
     ctx.ellipse(0,radius*.4,radius,radius*.4,0,0,Math.PI,false);ctx.lineTo(-radius,0);ctx.closePath();
     const glassGrad=ctx.createLinearGradient(-radius,-radius,radius,0);
     glassGrad.addColorStop(0,'rgba(255,255,255,.42)');glassGrad.addColorStop(.5,'rgba(200,255,255,.13)');glassGrad.addColorStop(1,'rgba(150,220,255,.22)');
-    ctx.fillStyle=glassGrad;ctx.fill();ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle=glassGrad;ctx.fill();
+    // The collectible diamond sits visibly inside the glass bubble.
+    if(diamondImage.complete && diamondImage.naturalWidth){
+      const diamondSize=radius*.92;
+      ctx.save();ctx.globalAlpha=z.popping?Math.max(0,1-progress):1;
+      ctx.shadowColor='#9ffcff';ctx.shadowBlur=12;
+      ctx.drawImage(diamondImage,-diamondSize/2,-diamondSize/2+radius*.08,diamondSize,diamondSize);
+      ctx.restore();
+    }
+    ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=3;ctx.stroke();
     if(!z.popping){
       ctx.beginPath();ctx.ellipse(-radius*.4,-radius*.5,radius*.25,radius*.15,-.4,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fill();
       const t=performance.now()*.001;
@@ -230,7 +241,13 @@
         }
         floor.bubbles.forEach(([bx,by],i)=>{
           if(bx===x&&by===y&&!collected("bubble",i)){
-            const p=screenPoint(bx+.5,by+.5,20);drawBubble(p);
+            const p=screenPoint(bx+.5,by+.5,20);
+            const pop=bubblePops.get(`${floor.id}:${i}`);
+            drawBubble(p,pop||{});
+            if(pop){
+              drawPopBurst({x:p.x,y:p.y-(TILE_W/2-35)*.5-8},pop);
+              if(performance.now()-(pop.popAt||0)>=500)finishBubblePop(i,floor.id);
+            }
           }
         });
         floor.treasures.forEach(([tx,ty],i)=>{
@@ -262,13 +279,26 @@
   function isWalkable(x,y){
     const t=tileAt(x,y);return t!=="#"&&t!=="~";
   }
+  function finishBubblePop(index,floorId){
+    const popKey=`${floorId}:${index}`;
+    if(!bubblePops.has(popKey))return;
+    bubblePops.delete(popKey);
+    const collectedKey=`${floorId}:${index}`;
+    if(!save.collectedBubbles.includes(collectedKey)){
+      save.collectedBubbles.push(collectedKey);
+      DungeonSave.addCrystals(5);
+      showToast("Bubble popped! +5 crystals");
+      saveAll();updateHud();
+    }
+  }
+  function startBubblePop(index){
+    const popKey=`${floor.id}:${index}`;
+    if(collected("bubble",index)||bubblePops.has(popKey))return;
+    bubblePops.set(popKey,{popping:true,popAt:performance.now()});
+  }
   function collectAt(){
     floor.bubbles.forEach(([x,y],i)=>{
-      if(player.x===x&&player.y===y&&!collected("bubble",i)){
-        save.collectedBubbles.push(keyFor("bubble",i));
-        DungeonSave.addCrystals(5);
-        showToast("+5 crystals collected!");
-      }
+      if(player.x===x&&player.y===y&&!collected("bubble",i))startBubblePop(i);
     });
     floor.treasures.forEach(([x,y],i)=>{
       if(player.x===x&&player.y===y&&!collected("treasure",i)){
@@ -288,6 +318,19 @@
     }
     saveAll();updateHud();
   }
+  // Allow bubbles to be popped directly by clicking/tapping their visible artwork.
+  canvas.addEventListener("pointerdown",e=>{
+    const rect=canvas.getBoundingClientRect();
+    const px=e.clientX-rect.left, py=e.clientY-rect.top;
+    for(let i=floor.bubbles.length-1;i>=0;i--){
+      const [bx,by]=floor.bubbles[i];
+      if(collected("bubble",i)||bubblePops.has(`${floor.id}:${i}`))continue;
+      const p=screenPoint(bx+.5,by+.5,20),r=TILE_W/2-35;
+      const cx=p.x,cy=p.y-r*.5-8;
+      const dx=(px-cx)/(r*1.12),dy=(py-cy)/(r*1.05);
+      if(dx*dx+dy*dy<=1){e.preventDefault();startBubblePop(i);return;}
+    }
+  },{passive:false});
   function move(dx,dy){
     const now=performance.now();
     if(now-moveCooldown<95)return;
