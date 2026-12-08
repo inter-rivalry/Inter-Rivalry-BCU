@@ -5,31 +5,34 @@
   const $ = id => document.getElementById(id);
   const TILE_W = 180, TILE_H = 96, WALL_H = 58;
   const floors = window.DUNGEON_FLOORS;
-  
+
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
   save.collectedBubbles = save.collectedBubbles || [];
   save.collectedTreasures = save.collectedTreasures || [];
   save.activatedSwitches = save.activatedSwitches || [];
   save.visitedFloors = save.visitedFloors || [1];
+  save.completedFloors = save.completedFloors || [];
   save.playerByFloor = save.playerByFloor || {};
-  save.unlockedFloor = save.unlockedFloor || 1;
+  save.unlockedFloor = Math.max(1, Math.min(floors.length, Number(save.unlockedFloor) || 1));
 
-  let floorIndex = Math.max(0, Math.min(floors.length-1, (save.currentFloor||1)-1));
+  // Never restore a saved floor that has not been unlocked.
+  const requestedFloor = Number(save.currentFloor) || 1;
+  let floorIndex = Math.max(0, Math.min(floors.length - 1, Math.min(requestedFloor, save.unlockedFloor) - 1));
   let floor = floors[floorIndex];
   const savedPosition = save.playerByFloor?.[floor.id];
   let player = {x:savedPosition?.x ?? floor.start[0], y:savedPosition?.y ?? floor.start[1], moving:false, frame:0, dir:"down"};
   let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
   const bubblePops = new Map();
   let camera = {x:0,y:0};
-  
+
   let sprite = new Image();
   let walkSprites = [];
   const chestImage = new Image(); chestImage.src = "games/chest.png";
   const stairsImage = new Image(); stairsImage.src = "games/steps.png";
   const diamondImage = new Image(); diamondImage.src = "games/diamond.png";
   const imgTree = new Image(); imgTree.src = '../images/tree.png';
-  
+
   const characterId = mainData.activeCharacter || "zen";
   sprite.src = `../images/${characterId}.png`;
   for(let i=1;i<=4;i++){ const img=new Image(); img.src=`../images/${characterId}_walk_${i}.png`; walkSprites.push(img); }
@@ -57,7 +60,7 @@
     camera.x=s.w/2-p.x; camera.y=s.h/2-p.y+20;
   }
   function screenPoint(x,y,z=0){const p=iso(x,y,z);return {x:p.x+camera.x,y:p.y+camera.y};}
-  
+
   function polygon(points, fill, stroke=null, lineWidth=1){
     ctx.beginPath();
     ctx.moveTo(points[0].x,points[0].y);
@@ -89,11 +92,11 @@
       return;
     }
 
-    const depth = 22; 
+    const depth = 22;
     polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}], '#6b9e46', '#588537');
     polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}], '#538236', '#416b28');
     tileDiamond(p,halfW,halfH, ground, 'rgba(0,0,0,0.1)');
-    
+
     ctx.strokeStyle='#9ee076';ctx.lineWidth=3;ctx.beginPath();
     ctx.moveTo(p.x-halfW+6,p.y+2);ctx.lineTo(p.x-25,p.y+halfH-4);
     ctx.lineTo(p.x,p.y+halfH-2);ctx.lineTo(p.x+25,p.y+halfH-4);ctx.lineTo(p.x+halfW-6,p.y+2);ctx.stroke();
@@ -107,7 +110,7 @@
 
   function drawStairs(x,y){
     if(stairsImage.complete && stairsImage.naturalWidth){
-      const w = 120; 
+      const w = 120;
       const h = 120;
       ctx.drawImage(stairsImage, x - w/2, y - h + 30, w, h);
     } else {
@@ -203,10 +206,10 @@
 
   function drawPlayer(){
     const p=screenPoint(player.x+.5,player.y+.5,0);
-    let img = sprite; 
+    let img = sprite;
     if (player.moving) {
       const frame=Math.floor(performance.now()/130)%walkSprites.length;
-      if(walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) {
+      if (walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) {
         img = walkSprites[frame];
       }
     }
@@ -276,8 +279,14 @@
     $("progress-fill").style.width=`${floor.id*20}%`;
     $("objective").textContent=floor.description;
   }
-  function saveAll(){save.currentFloor=floor.id;save.visitedFloors=[...new Set([...save.visitedFloors,floor.id])];save.playerByFloor=save.playerByFloor||{};save.playerByFloor[floor.id]={x:player.x,y:player.y};DungeonSave.writeDungeon(save);}
-  
+  function saveAll(){
+    save.currentFloor=floor.id;
+    save.visitedFloors=[...new Set([...(save.visitedFloors||[1]),floor.id])];
+    save.playerByFloor=save.playerByFloor||{};
+    save.playerByFloor[floor.id]={x:player.x,y:player.y};
+    DungeonSave.writeDungeon(save);
+  }
+
   function isWalkable(x,y){
     const t=tileAt(x,y);
     return t!=="#" && t!=="~";
@@ -317,12 +326,21 @@
       }
     });
     if(player.x===floor.stairs[0]&&player.y===floor.stairs[1]) {
-      if(floor.id<5){save.unlockedFloor=Math.max(save.unlockedFloor,floor.id+1);save.completedFloors=[...new Set([...save.completedFloors,floor.id])];saveAll();changeFloor(floor.id+1);}
-      else {showFloorCard("The dungeon heart stirs","You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");}
+      if(floor.id<5){
+        // Clearing this floor permanently unlocks the next one.
+        save.completedFloors=[...new Set([...(save.completedFloors||[]),floor.id])];
+        save.unlockedFloor=Math.max(save.unlockedFloor,floor.id+1);
+        saveAll();
+        changeFloor(floor.id+1);
+      } else {
+        save.completedFloors=[...new Set([...(save.completedFloors||[]),floor.id])];
+        saveAll();
+        showFloorCard("The dungeon heart stirs","You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");
+      }
     }
     saveAll();updateHud();
   }
-  
+
   canvas.addEventListener("pointerdown",e=>{
     const rect=canvas.getBoundingClientRect();
     const px=e.clientX-rect.left, py=e.clientY-rect.top;
@@ -341,13 +359,13 @@
     if(now-moveCooldown<95)return;
     moveCooldown=now;
     const nx=player.x+dx, ny=player.y+dy;
-    
+
     const tile = tileAt(nx,ny);
     if (tile === "O") {
       floor.map[ny] = floor.map[ny].substring(0, nx) + "." + floor.map[ny].substring(nx + 1);
       showToast("Secret passage discovered!");
-      saveAll(); 
-      return; 
+      saveAll();
+      return;
     }
 
     if(nx<0||ny<0||nx>=floor.map[0].length||ny>=floor.map.length||!isWalkable(nx,ny)){
@@ -358,17 +376,24 @@
     player.dir=dx<0?"left":dx>0?"right":dy<0?"up":"down";
     collectAt();saveAll();
   }
-  
+
   function changeFloor(id){
+    // This is the final guard: no menu or other call can enter a locked floor.
+    if(!Number.isInteger(id) || id<1 || id>save.unlockedFloor || id>floors.length)return;
     const next=floors[id-1];if(!next)return;
-    save.playerByFloor=save.playerByFloor||{};save.playerByFloor[floor.id]={x:player.x,y:player.y};
-    floorIndex=id-1;floor=next;const pos=save.playerByFloor[id];player.x=pos?.x??next.start[0];player.y=pos?.y??next.start[1];save.currentFloor=id;
-    save.visitedFloors=[...new Set([...save.visitedFloors,id])];saveAll();updateHud();
+    save.playerByFloor=save.playerByFloor||{};
+    save.playerByFloor[floor.id]={x:player.x,y:player.y};
+    floorIndex=id-1;floor=next;
+    const pos=save.playerByFloor[id];
+    player.x=pos?.x??next.start[0];player.y=pos?.y??next.start[1];
+    save.currentFloor=id;
+    save.visitedFloors=[...new Set([...(save.visitedFloors||[1]),id])];
+    saveAll();updateHud();
     showFloorCard(`Floor ${id}: ${next.name}`,next.subtitle);
   }
   function showFloorCard(title,copy){$("card-title").textContent=title;$("card-copy").textContent=copy;$("floor-card").hidden=false;}
   $("card-close").addEventListener("click",()=>$("floor-card").hidden=true);
-  
+
   $("exit-button").addEventListener("click",()=>{
     saveAll();
     try{
@@ -385,7 +410,7 @@
     const keys={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
     if(keys[key]){e.preventDefault();move(...keys[key]);}
   });
-  
+
   document.querySelectorAll("[data-dir]").forEach(button=>{
     const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
     let repeat=null, pointerUsed=false;
@@ -407,62 +432,43 @@
     });
   });
 
-   // --- BACK TO FLOOR MENU LOGIC ---
+  // --- BACK TO FLOOR MENU LOGIC ---
   $("btn-back-floor").addEventListener("click", () => {
     const list = $("floor-menu-list");
-    list.innerHTML = ""; 
-    
-    // Ensure Floor 1 is always visited so the menu isn't empty
-    if (!save.visitedFloors || save.visitedFloors.length === 0) {
-      save.visitedFloors = [1];
-    }
-    
-    const visited = save.visitedFloors;
-    
-    visited.forEach(floorNum => {
-      const floorData = floors[floorNum - 1];
-      if (!floorData) return; // Skip if the floor doesn't exist in data
-      
+    list.innerHTML = "";
+
+    // Show only floors that have been unlocked by clearing the previous floor.
+    const unlocked = Math.max(1, Math.min(floors.length, Number(save.unlockedFloor) || 1));
+
+    for(let floorNum=1; floorNum<=unlocked; floorNum++){
+      const floorData = floors[floorNum-1];
+      if(!floorData) continue;
+
       const btn = document.createElement("button");
       btn.textContent = `Floor ${floorNum}: ${floorData.name}`;
-      // Basic inline styles to ensure it looks good
       btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer; width:100%; text-align:left; margin-bottom:5px;";
-      
-      // Highlight the current floor
-      if (floor.id === floorNum) {
-        btn.style.background = "#8d78d2";
-        btn.style.borderColor = "#ff9cce";
-        btn.innerHTML += " (Current)";
+
+      if(floor.id===floorNum){
+        btn.style.background="#8d78d2";
+        btn.style.borderColor="#ff9cce";
+        btn.textContent += " (Current)";
       }
-      
+
       btn.onclick = () => {
-        if (floor.id !== floorNum) {
+        if(floor.id!==floorNum){
           changeFloor(floorNum);
           showToast(`Returned to Floor ${floorNum}`);
         }
-        $("floor-menu").hidden = true;
+        $("floor-menu").hidden=true;
       };
-      
-      list.appendChild(btn);
-    });
-    
-    // If somehow it's still empty, add a fallback button for Floor 1
-    if (list.children.length === 0) {
-      const btn = document.createElement("button");
-      btn.textContent = `Floor 1: Mossy Entrance`;
-      btn.style = "border:1px solid #fff; padding:10px; border-radius:12px; background:#8d78d2; color:#fff; font-weight:bold; cursor:pointer; width:100%;";
-      btn.onclick = () => {
-        changeFloor(1);
-        $("floor-menu").hidden = true;
-      };
+
       list.appendChild(btn);
     }
-    
+
     $("floor-menu").hidden = false;
   });
 
   updateHud();
-  if(save.unlockedFloor<floor.id){floorIndex=0;floor=floors[0];player.x=floor.start[0];player.y=floor.start[1];}
   if(!save.visitedFloors.includes(floor.id))showFloorCard(`Welcome to ${floor.name}`,floor.subtitle);
   requestAnimationFrame(draw);
 })();
