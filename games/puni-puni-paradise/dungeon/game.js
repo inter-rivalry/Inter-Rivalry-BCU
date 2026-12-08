@@ -1,0 +1,245 @@
+(() => {
+  "use strict";
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const $ = id => document.getElementById(id);
+  const TILE_W = 54, TILE_H = 27, WALL_H = 22;
+  const floors = window.DUNGEON_FLOORS;
+  const SIZE = floors[0].map.length;
+  const mainData = DungeonSave.readMain();
+  let save = DungeonSave.readDungeon();
+  let floorIndex = Math.max(0, Math.min(floors.length-1, (save.currentFloor||1)-1));
+  let floor = floors[floorIndex];
+  let player = {x:floor.start[0],y:floor.start[1],moving:false,frame:0,dir:"down"};
+  let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
+  let camera = {x:0,y:0};
+  let sprite = new Image(), walkSprites = [];
+  const characterId = mainData.activeCharacter || "zen";
+  sprite.src = `../images/${characterId}.png`;
+  for(let i=1;i<=4;i++){ const img=new Image(); img.src=`../images/${characterId}_walk_${i}.png`; walkSprites.push(img); }
+  let spriteReady = false;
+  sprite.onload = () => { spriteReady=true; };
+
+  const tileAt = (x,y) => floor.map[y]?.[x] || "#";
+  const collected = (kind,id) => (kind==="bubble"?save.collectedBubbles:save.collectedTreasures).includes(`${floor.id}:${id}`);
+  const keyFor = (kind,id) => `${floor.id}:${id}`;
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio||1,2);
+    canvas.width = Math.floor(canvas.clientWidth*dpr);
+    canvas.height = Math.floor(canvas.clientHeight*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  };
+  window.addEventListener("resize",resize); resize();
+
+  function iso(x,y,z=0){return {x:(x-y)*TILE_W/2,y:(x+y)*TILE_H/2-z};}
+  function worldSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
+  function cameraOffset(){
+    const p=iso(player.x+.5,player.y+.5,0), s=worldSize();
+    camera.x=s.w/2-p.x; camera.y=s.h/2-p.y+20;
+  }
+  function screenPoint(x,y,z=0){const p=iso(x,y,z);return {x:p.x+camera.x,y:p.y+camera.y};}
+  function roundedRect(x,y,w,h,r,fill,stroke){
+    ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
+  }
+  function drawTile(x,y,type){
+    const p=screenPoint(x+.5,y+.5);
+    const pal=floor.palette;
+    ctx.beginPath();ctx.moveTo(p.x,p.y-TILE_H/2);ctx.lineTo(p.x+TILE_W/2,p.y);ctx.lineTo(p.x,p.y+TILE_H/2);ctx.lineTo(p.x-TILE_W/2,p.y);ctx.closePath();
+    const alt=((x+y)%2===0);
+    ctx.fillStyle=type==="~"?pal.water:(alt?pal.ground:pal.groundAlt);ctx.fill();
+    ctx.strokeStyle="#d9f4dc16";ctx.lineWidth=1;ctx.stroke();
+    if(type==="#"){
+      const top=p.y-TILE_H/2;
+      ctx.fillStyle=pal.wall;
+      ctx.beginPath();ctx.moveTo(p.x-TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x,p.y+WALL_H);ctx.lineTo(p.x-TILE_W/2,p.y+WALL_H/2);ctx.closePath();ctx.fill();
+      ctx.beginPath();ctx.moveTo(p.x+TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x,p.y+WALL_H);ctx.lineTo(p.x+TILE_W/2,p.y+WALL_H/2);ctx.closePath();ctx.fillStyle=pal.wallTop;ctx.fill();
+      ctx.beginPath();ctx.moveTo(p.x,top-TILE_H/2);ctx.lineTo(p.x+TILE_W/2,top);ctx.lineTo(p.x,top+TILE_H/2);ctx.lineTo(p.x-TILE_W/2,top);ctx.closePath();ctx.fillStyle=pal.wallTop;ctx.fill();
+    }
+    if(type==="S") drawStairs(p.x,p.y);
+    if(type==="X") drawSwitch(p.x,p.y);
+  }
+  function drawStairs(x,y){
+    ctx.save();ctx.translate(x,y-3);ctx.fillStyle="#d9c49a";
+    for(let i=0;i<4;i++){ctx.fillRect(-18+i*2, -i*5, 36-i*4,5);ctx.fillStyle="#fff0bd";}
+    ctx.restore();
+    ctx.fillStyle="#fff0b8";ctx.font="bold 9px system-ui";ctx.textAlign="center";ctx.fillText("NEXT",x,y-31);
+  }
+  function drawSwitch(x,y){
+    ctx.save();ctx.translate(x,y-4);ctx.fillStyle="#b9a3ff";ctx.shadowColor="#b9a3ff";ctx.shadowBlur=12;
+    ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+  function drawBubble(x,y,id){
+    if(collected("bubble",id))return;
+    const p=screenPoint(x+.5,y+.5,9), pulse=1+Math.sin(performance.now()/430+id)*.035;
+    ctx.save();ctx.translate(p.x,p.y);ctx.scale(pulse,pulse);
+    ctx.fillStyle="#baf8ff28";ctx.strokeStyle="#e6ffffc9";ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(0,-3,13,15,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.strokeStyle="#ffffffcc";ctx.lineWidth=2;ctx.beginPath();ctx.arc(-4,-9,5,3.5,5.4);ctx.stroke();
+    ctx.strokeStyle=floor.palette.accent;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(3,2,8,.2,2.1);ctx.stroke();
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(6,-10,2,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+  function drawTreasure(x,y,id){
+    if(collected("treasure",id))return;
+    const p=screenPoint(x+.5,y+.5,5);
+    ctx.save();ctx.translate(p.x,p.y);
+    ctx.fillStyle="#b97845";ctx.strokeStyle="#ffe5a2";ctx.lineWidth=1.5;
+    ctx.fillRect(-9,-9,18,13);ctx.fillStyle="#e8b65e";ctx.fillRect(-10,-13,20,6);
+    ctx.fillStyle="#fff0a8";ctx.fillRect(-2,-8,4,5);ctx.restore();
+  }
+  function drawDecor(){
+    floor.decor.forEach(([x,y,type],i)=>{
+      const p=screenPoint(x+.5,y+.5,3);ctx.save();ctx.translate(p.x,p.y);
+      if(type==="crystal"){ctx.fillStyle="#9df6ff";ctx.shadowColor="#9df6ff";ctx.shadowBlur=13;ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(7,-3);ctx.lineTo(0,5);ctx.lineTo(-7,-3);ctx.closePath();ctx.fill();}
+      else if(type==="book"){ctx.fillStyle="#e9c58d";ctx.fillRect(-7,-9,14,11);ctx.strokeStyle="#694e61";ctx.strokeRect(-7,-9,14,11);}
+      else {ctx.fillStyle=type==="flower"?"#ffd9e8":type==="mushroom"?"#f2c4a4":"#8fc7a1";ctx.beginPath();ctx.ellipse(0,-4,6,9,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#f7e6c7";ctx.fillRect(-1,0,2,8);}
+      ctx.restore();
+    });
+  }
+  function drawPlayer(){
+    const p=screenPoint(player.x+.5,player.y+.5,13);
+    const frame=Math.floor(performance.now()/130)%walkSprites.length;
+    const img=player.moving&&walkSprites[frame]?.complete&&walkSprites[frame].naturalWidth?walkSprites[frame]:sprite;
+    ctx.save();
+    ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+8,12,5,0,0,Math.PI*2);ctx.fill();
+    if(img.complete&&img.naturalWidth){
+      const h=48,w=36;ctx.drawImage(img,p.x-w/2,p.y-h+9,w,h);
+    }else{
+      // Friendly fallback while the island character artwork loads or if it is unavailable.
+      ctx.fillStyle="#f3c7b8";ctx.beginPath();ctx.arc(p.x,p.y-24,8,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=characterId==="luna"?"#e875aa":"#5d9be9";ctx.beginPath();ctx.roundRect(p.x-8,p.y-18,16,22,6);ctx.fill();
+      ctx.fillStyle="#f3c7b8";ctx.fillRect(p.x-11,p.y-12,4,12);ctx.fillRect(p.x+7,p.y-12,4,12);
+      ctx.fillStyle="#29314b";ctx.fillRect(p.x-6,p.y+2,5,8);ctx.fillRect(p.x+1,p.y+2,5,8);
+    }
+    ctx.restore();
+  }
+  function draw(){
+    const s=worldSize();ctx.clearRect(0,0,s.w,s.h);
+    const bg=ctx.createRadialGradient(s.w*.5,s.h*.42,20,s.w*.5,s.h*.5,Math.max(s.w,s.h)*.8);
+    bg.addColorStop(0,"#41566a");bg.addColorStop(1,"#11172c");ctx.fillStyle=bg;ctx.fillRect(0,0,s.w,s.h);
+    cameraOffset();
+    // Draw in isometric depth order.
+    for(let sum=0;sum<SIZE*2;sum++){
+      for(let x=0;x<SIZE;x++){
+        const y=sum-x;if(y<0||y>=SIZE)continue;
+        const type=tileAt(x,y);drawTile(x,y,type);
+        floor.bubbles.forEach(([bx,by],i)=>{if(bx===x&&by===y)drawBubble(bx,by,i);});
+        floor.treasures.forEach(([tx,ty],i)=>{if(tx===x&&ty===y)drawTreasure(tx,ty,i);});
+        if(player.x===x&&player.y===y)drawPlayer();
+      }
+    }
+    drawDecor();
+    // Soft edge vignette.
+    const v=ctx.createRadialGradient(s.w/2,s.h/2,Math.min(s.w,s.h)*.2,s.w/2,s.h/2,Math.max(s.w,s.h)*.72);
+    v.addColorStop(0,"#00000000");v.addColorStop(1,"#070b1d88");ctx.fillStyle=v;ctx.fillRect(0,0,s.w,s.h);
+    requestAnimationFrame(draw);
+  }
+  function showToast(message){
+    const el=$("toast");el.textContent=message;el.classList.add("show");
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),1700);
+  }
+  function updateHud(){
+    $("health").textContent=save.health;
+    $("crystal").textContent=mainData.inventory.crystal||0;
+    $("floor-name").textContent=`${floor.name} · Floor ${floor.id}`;
+    $("floor-progress-label").textContent=`FLOOR ${floor.id} / 5`;
+    $("progress-fill").style.width=`${floor.id*20}%`;
+    $("objective").textContent=floor.description;
+  }
+  function saveAll(){save.currentFloor=floor.id;save.visitedFloors=[...new Set([...save.visitedFloors,floor.id])];DungeonSave.writeDungeon(save);}
+  function isWalkable(x,y){
+    const t=tileAt(x,y);return t!=="#"&&t!=="~";
+  }
+  function collectAt(){
+    floor.bubbles.forEach(([x,y],i)=>{
+      if(player.x===x&&player.y===y&&!collected("bubble",i)){
+        save.collectedBubbles.push(keyFor("bubble",i));
+        mainData.inventory.crystal=(mainData.inventory.crystal||0)+5;
+        DungeonSave.writeMain({inventory:mainData.inventory});
+        showToast("+5 crystals collected!");
+      }
+    });
+    floor.treasures.forEach(([x,y],i)=>{
+      if(player.x===x&&player.y===y&&!collected("treasure",i)){
+        save.collectedTreasures.push(keyFor("treasure",i));
+        mainData.inventory.crystal=(mainData.inventory.crystal||0)+15;
+        DungeonSave.writeMain({inventory:mainData.inventory});
+        showToast("Hidden treasure found! +15 crystals");
+      }
+    });
+    floor.switches.forEach(([x,y],i)=>{
+      if(player.x===x&&player.y===y&&!save.activatedSwitches.includes(keyFor("switch",i))){
+        save.activatedSwitches.push(keyFor("switch",i));showToast("Ancient switch awakened!");
+      }
+    });
+    if(player.x===floor.stairs[0]&&player.y===floor.stairs[1]) {
+      if(floor.id<5){save.unlockedFloor=Math.max(save.unlockedFloor,floor.id+1);save.completedFloors=[...new Set([...save.completedFloors,floor.id])];saveAll();changeFloor(floor.id+1);}
+      else {showFloorCard("The dungeon heart stirs","You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");}
+    }
+    saveAll();updateHud();
+  }
+  function move(dx,dy){
+    const now=performance.now();
+    if(now-moveCooldown<105)return;
+    moveCooldown=now;
+    const nx=player.x+dx, ny=player.y+dy;
+    // Keep movement inside the actual floor and allow every non-wall tile,
+    // including stone bridges, switches and the staircase.
+    if(nx<0||ny<0||nx>=floor.map[0].length||ny>=floor.map.length||!isWalkable(nx,ny)){
+      player.moving=false;
+      return;
+    }
+    player.x=nx; player.y=ny; player.moving=true;
+    player.dir=dx<0?"left":dx>0?"right":dy<0?"up":"down";
+    collectAt();
+  }
+  function changeFloor(id){
+    const next=floors[id-1];if(!next)return;
+    floorIndex=id-1;floor=next;player.x=next.start[0];player.y=next.start[1];save.currentFloor=id;
+    save.visitedFloors=[...new Set([...save.visitedFloors,id])];saveAll();updateHud();
+    showFloorCard(`Floor ${id}: ${next.name}`,next.subtitle);
+  }
+  function showFloorCard(title,copy){$("card-title").textContent=title;$("card-copy").textContent=copy;$("floor-card").hidden=false;}
+  $("card-close").addEventListener("click",()=>$("floor-card").hidden=true);
+  $("exit-button").addEventListener("click",()=>{
+    saveAll();
+    try{
+      if(window.parent&&window.parent!==window){
+        const frame=window.parent.document.getElementById("dungeon-frame");
+        if(frame){frame.style.display="none";return;}
+      }
+    }catch(e){}
+    window.location.href="../index.html";
+  });
+  document.addEventListener("keydown",e=>{
+    const key=e.key.length===1?e.key.toLowerCase():e.key;
+    const keys={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
+    if(keys[key]){e.preventDefault();move(...keys[key]);}
+  });
+  document.querySelectorAll("[data-dir]").forEach(button=>{
+    const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+    let repeat=null, pointerUsed=false;
+    const start=e=>{
+      e.preventDefault(); pointerUsed=true;
+      try{button.setPointerCapture(e.pointerId);}catch(_){}
+      move(...dirs[button.dataset.dir]);
+      clearInterval(repeat);
+      repeat=setInterval(()=>move(...dirs[button.dataset.dir]),145);
+    };
+    const stop=()=>{clearInterval(repeat);repeat=null;};
+    button.addEventListener("pointerdown",start);
+    button.addEventListener("pointerup",stop);
+    button.addEventListener("pointerleave",stop);
+    button.addEventListener("pointercancel",stop);
+    button.addEventListener("click",e=>{
+      // Keyboard/assistive click fallback; pointer clicks were handled on pointerdown.
+      if(pointerUsed){pointerUsed=false;return;}
+      e.preventDefault();move(...dirs[button.dataset.dir]);
+    });
+  });
+  updateHud();
+  if(save.unlockedFloor<floor.id){floorIndex=0;floor=floors[0];player.x=floor.start[0];player.y=floor.start[1];}
+  if(!save.visitedFloors.includes(floor.id))showFloorCard(`Welcome to ${floor.name}`,floor.subtitle);
+  requestAnimationFrame(draw);
+})();

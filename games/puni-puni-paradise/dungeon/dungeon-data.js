@@ -1,0 +1,83 @@
+/* Fixed dungeon layouts. These are deliberately deterministic: returning to a floor
+   restores the same layout and the save system remembers collected objects. */
+(() => {
+  const SIZE = 25;
+  const makeFloor = (id, name, subtitle, palette, description, props = {}) => {
+    const map = Array.from({length: SIZE}, (_, y) =>
+      Array.from({length: SIZE}, (_, x) => (x===0||y===0||x===SIZE-1||y===SIZE-1) ? "#" : ".")
+    );
+    // Decorative stone pillars and low walls create connected open areas.
+    (props.walls || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="#"; });
+    (props.water || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="~"; });
+    (props.bridges || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="="; });
+    const start = props.start || [2,12];
+    const stairs = props.stairs || [22,12];
+    map[start[1]][start[0]] = "P";
+    map[stairs[1]][stairs[0]] = "S";
+    (props.switches || []).forEach(([x,y]) => { if(map[y] && map[y][x]!== "#") map[y][x]="X"; });
+    return {
+      id, name, subtitle, palette, description, map: map.map(row=>row.join("")),
+      start, stairs,
+      bubbles: props.bubbles || [],
+      treasures: props.treasures || [],
+      switches: props.switches || [],
+      decor: props.decor || []
+    };
+  };
+
+  window.DUNGEON_FLOORS = [
+    makeFloor(1,"Mossy Entrance","The first whisper beneath the island",{
+      ground:"#617d68",groundAlt:"#6d8b72",wall:"#344d48",wallTop:"#54776b",water:"#477e91",accent:"#b6f3d2"
+    },"Follow the old stone path. A staircase waits on the eastern side.",{
+      start:[2,12], stairs:[22,12],
+      walls:[
+        ...Array.from({length:8},(_,i)=>[7,3+i]), ...Array.from({length:7},(_,i)=>[7,15+i]),
+        ...Array.from({length:7},(_,i)=>[15,3+i]), ...Array.from({length:7},(_,i)=>[15,15+i]),
+        ...Array.from({length:6},(_,i)=>[19,8+i]),
+        [4,5],[5,5],[10,5],[11,5],[11,6],[10,18],[11,18],[12,18],[20,19],[21,19]
+      ],
+      bubbles:[[4,10],[5,3],[9,4],[11,9],[12,14],[17,4],[18,17],[22,7],[23,16],[4,20]],
+      treasures:[[3,3],[12,3],[21,4],[22,21]],
+      decor:[[2,5,"fern"],[5,8,"mushroom"],[9,3,"fern"],[10,16,"flower"],[13,20,"mushroom"],[17,7,"crystal"],[21,16,"fern"],[23,6,"flower"]]
+    }),
+    makeFloor(2,"Crystal Garden","A quiet garden glowing from within",{
+      ground:"#526e75",groundAlt:"#60818a",wall:"#304b59",wallTop:"#527b83",water:"#3c8da5",accent:"#9af6ff"
+    },"Follow the crystal trail and find the garden's hidden cache.",{
+      walls:[[4,4],[4,5],[4,6],[12,4],[12,5],[12,6],[8,10],[9,10]],
+      water:[[6,8],[7,8],[8,8],[9,8],[10,8]],
+      bridges:[[8,8],[9,8]],
+      bubbles:[[3,8],[6,4],[10,4],[13,8],[8,13]],
+      treasures:[[8,3],[13,13]],
+      decor:[[3,3,"crystal"],[13,3,"crystal"],[6,12,"mushroom"],[11,12,"mushroom"]]
+    }),
+    makeFloor(3,"Sunken Hall","Water remembers every footstep",{
+      ground:"#536b78",groundAlt:"#627e89",wall:"#344653",wallTop:"#536e7a",water:"#286f91",accent:"#8feaff"
+    },"Cross the old hall using its stone bridges.",{
+      walls:[[3,4],[4,4],[5,4],[11,12],[12,12],[13,12],[8,3],[8,4]],
+      water:[[6,6],[7,6],[8,6],[9,6],[10,6],[6,7],[6,8],[6,9],[10,7],[10,8],[10,9]],
+      bridges:[[8,6],[6,8],[10,8]],
+      switches:[[8,11]],
+      bubbles:[[3,10],[4,12],[12,4],[13,9]],
+      treasures:[[13,3]],
+      decor:[[3,3,"reed"],[13,13,"reed"],[8,13,"mushroom"]]
+    }),
+    makeFloor(4,"Forgotten Library","Dusty pages hold a sleeping light",{
+      ground:"#786b65",groundAlt:"#8b7b70",wall:"#4b4149",wallTop:"#77616b",water:"#466c83",accent:"#ffe2a6"
+    },"Search between the shelves and awaken the library switch.",{
+      walls:[[4,3],[4,4],[4,5],[4,6],[8,3],[8,4],[8,5],[8,6],[12,3],[12,4],[12,5],[12,6],
+             [4,10],[4,11],[8,10],[8,11],[12,10],[12,11]],
+      switches:[[8,8]],
+      bubbles:[[2,4],[6,8],[10,8],[14,8],[6,13]],
+      treasures:[[2,13],[14,13]],
+      decor:[[6,3,"book"],[10,3,"book"],[6,11,"book"],[10,11,"book"]]
+    }),
+    makeFloor(5,"Heart of the Dungeon","The island's forgotten light",{
+      ground:"#625d7d",groundAlt:"#746d91",wall:"#393651",wallTop:"#5b5678",water:"#3f6f91",accent:"#ffd88c"
+    },"Reach the ancient heart. Its story is only beginning.",{
+      walls:[[5,5],[5,6],[5,10],[5,11],[11,5],[11,6],[11,10],[11,11]],
+      bubbles:[[3,8],[8,3],[13,8],[8,13]],
+      treasures:[[3,3],[13,3],[8,8]],
+      decor:[[3,6,"crystal"],[13,6,"crystal"],[3,10,"crystal"],[13,10,"crystal"]]
+    })
+  ];
+})();
