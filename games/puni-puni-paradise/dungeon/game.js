@@ -3,8 +3,7 @@
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const $ = id => document.getElementById(id);
-  const TILE_W = 150, TILE_H = 75, WALL_H = 48;
-  const ZOOM = 1.5;
+  const TILE_W = 180, TILE_H = 96, WALL_H = 58;
   const floors = window.DUNGEON_FLOORS;
   const SIZE = floors[0].map.length;
   let mainData = DungeonSave.readMain();
@@ -41,7 +40,7 @@
   function worldSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
   function cameraOffset(){
     const p=iso(player.x+.5,player.y+.5,0), s=worldSize();
-    camera.x=s.w/2/ZOOM-p.x; camera.y=s.h/2/ZOOM-p.y+20;
+    camera.x=s.w/2-p.x; camera.y=s.h/2-p.y+20;
   }
   function screenPoint(x,y,z=0){const p=iso(x,y,z);return {x:p.x+camera.x,y:p.y+camera.y};}
   function roundedRect(x,y,w,h,r,fill,stroke){
@@ -67,7 +66,7 @@
   }
   function drawStairs(x,y){
     if(stairsImage.complete && stairsImage.naturalWidth){
-      const w=116,h=92;ctx.drawImage(stairsImage,x-w/2,y-h+24,w,h);
+      const w=139,h=110;ctx.drawImage(stairsImage,x-w/2,y-h+29,w,h);
     } else {
       ctx.save();ctx.translate(x,y-3);ctx.fillStyle="#d9c49a";
       for(let i=0;i<5;i++){ctx.fillRect(-48+i*5, -i*12, 96-i*10,12);ctx.fillStyle="#fff0bd";}
@@ -82,7 +81,7 @@
   function drawBubble(x,y,id){
     if(collected("bubble",id))return;
     const p=screenPoint(x+.5,y+.5,9), pulse=1+Math.sin(performance.now()/430+id)*.035;
-    ctx.save();ctx.translate(p.x,p.y);ctx.scale(pulse,pulse);
+    ctx.save();ctx.translate(p.x,p.y);ctx.scale(pulse*1.7,pulse*1.7);
     ctx.fillStyle="#baf8ff28";ctx.strokeStyle="#e6ffffc9";ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(0,-7,29,34,0,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.strokeStyle="#ffffffcc";ctx.lineWidth=2;ctx.beginPath();ctx.arc(-9,-21,11,3.5,5.4);ctx.stroke();
@@ -105,7 +104,7 @@
   }
   function drawDecor(){
     floor.decor.forEach(([x,y,type],i)=>{
-      const p=screenPoint(x+.5,y+.5,3);ctx.save();ctx.translate(p.x,p.y);
+      const p=screenPoint(x+.5,y+.5,3);ctx.save();ctx.translate(p.x,p.y);ctx.scale(1.5,1.5);
       if(type==="crystal"){ctx.fillStyle="#9df6ff";ctx.shadowColor="#9df6ff";ctx.shadowBlur=13;ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(7,-3);ctx.lineTo(0,5);ctx.lineTo(-7,-3);ctx.closePath();ctx.fill();}
       else if(type==="book"){ctx.fillStyle="#e9c58d";ctx.fillRect(-7,-9,14,11);ctx.strokeStyle="#694e61";ctx.strokeRect(-7,-9,14,11);}
       else {ctx.fillStyle=type==="flower"?"#ffd9e8":type==="mushroom"?"#f2c4a4":"#8fc7a1";ctx.beginPath();ctx.ellipse(0,-4,6,9,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#f7e6c7";ctx.fillRect(-1,0,2,8);}
@@ -113,13 +112,13 @@
     });
   }
   function drawPlayer(){
-    const p=screenPoint(player.x+.5,player.y+.5,13);
+    const p=screenPoint(player.x+.5,player.y+.5,0);
     const frame=Math.floor(performance.now()/130)%walkSprites.length;
     const img=player.moving&&walkSprites[frame]?.complete&&walkSprites[frame].naturalWidth?walkSprites[frame]:sprite;
     ctx.save();
-    ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+12,25,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+2,28,10,0,0,Math.PI*2);ctx.fill();
     if(img.complete&&img.naturalWidth){
-      const h=126,w=94;ctx.drawImage(img,p.x-w/2,p.y-h+22,w,h);
+      const h=260,w=220;ctx.drawImage(img,p.x-w/2,p.y-h+2,w,h);
     }else{
       // Friendly fallback while the island character artwork loads or if it is unavailable.
       ctx.fillStyle="#f3c7b8";ctx.beginPath();ctx.arc(p.x,p.y-62,20,0,Math.PI*2);ctx.fill();
@@ -134,7 +133,6 @@
     const bg=ctx.createRadialGradient(s.w*.5,s.h*.42,20,s.w*.5,s.h*.5,Math.max(s.w,s.h)*.8);
     bg.addColorStop(0,"#41566a");bg.addColorStop(1,"#11172c");ctx.fillStyle=bg;ctx.fillRect(0,0,s.w,s.h);
     cameraOffset();
-    ctx.save(); ctx.scale(ZOOM,ZOOM);
     // Draw in isometric depth order.
     for(let sum=0;sum<SIZE*2;sum++){
       for(let x=0;x<SIZE;x++){
@@ -146,7 +144,6 @@
       }
     }
     drawDecor();
-    ctx.restore();
     // Soft edge vignette.
     const v=ctx.createRadialGradient(s.w/2,s.h/2,Math.min(s.w,s.h)*.2,s.w/2,s.h/2,Math.max(s.w,s.h)*.72);
     v.addColorStop(0,"#00000000");v.addColorStop(1,"#070b1d88");ctx.fillStyle=v;ctx.fillRect(0,0,s.w,s.h);
