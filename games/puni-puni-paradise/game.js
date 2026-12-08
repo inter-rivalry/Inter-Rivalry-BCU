@@ -241,9 +241,7 @@ function popAt(x,y){
   let z=world[y]?.[x];if(!z||!z.covered||z.popping)return;
   let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Explore a little closer first!');return}
   z.popping=true;z.popAt=performance.now(); screenShake = 4;
-  
   if(soundOn){ try{ let ctxS = new (window.AudioContext||window.webkitAudioContext)(); let o=ctxS.createOscillator(),g=ctxS.createGain(); o.type='sine'; o.frequency.setValueAtTime(800, ctxS.currentTime); o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15); g.gain.setValueAtTime(0.2, ctxS.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2); o.connect(g); g.connect(ctxS.destination); o.start(); o.stop(ctxS.currentTime+0.21); }catch(e){} }
-
   setTimeout(()=>{
     if(!z.popping)return;
     const foundKind=z.kind; z.covered=false;z.popping=false;
@@ -256,13 +254,7 @@ function popAt(x,y){
 canvas.addEventListener('pointerdown',e=>{
   let rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
   let best=null,bd=Infinity;
-  
-  for(let y=0;y<rows;y++){
-    for(let x=0;x<cols;x++){
-      let p=screen(x,y),d=Math.hypot((mx-p.x)/1.2,my-(p.y-12));
-      if(d<bd){bd=d;best={x,y}}
-    }
-  }
+  for(let y=0;y<rows;y++){ for(let x=0;x<cols;x++){ let p=screen(x,y),d=Math.hypot((mx-p.x)/1.2,my-(p.y-12)); if(d<bd){bd=d;best={x,y}} } }
   
   if(best && bd<85){
     let dx=best.x-player.x, dy=best.y-player.y;
@@ -274,36 +266,23 @@ canvas.addEventListener('pointerdown',e=>{
         return s.x === best.x && s.y === best.y;
       });
       let wallIndex = data.placedWalls.findIndex(w => w.x === best.x && w.y === best.y);
-
       if (structIndex !== -1) {
         let type = data.structures[structIndex].type;
         data.structures.splice(structIndex, 1);
         if (type === 'cottage') { data.inventory.wood+=10; data.inventory.stone+=4; toast('Cottage demolished'); }
         if (type === 'portal') { data.inventory.wood+=25; data.inventory.stone+=15; data.inventory.crystal+=5; toast('Portal demolished'); }
         if (type === 'chest') { data.inventory.wood+=7; data.inventory.stone+=2; toast('Chest demolished'); }
-        saveData(); updateUI();
-        return;
+        saveData(); updateUI(); return;
       }
-      if (wallIndex !== -1) {
-        data.placedWalls.splice(wallIndex, 1);
-        data.inventory.stone+=2; toast('Wall demolished');
-        saveData(); updateUI();
-        return;
-      }
-      toast('Nothing to demolish here.');
-      return;
+      if (wallIndex !== -1) { data.placedWalls.splice(wallIndex, 1); data.inventory.stone+=2; toast('Wall demolished'); saveData(); updateUI(); return; }
+      toast('Nothing to demolish here.'); return;
     }
 
     if(world[best.y][best.x].covered){
-      if (dist > 2) {
-        toast('Explore a little closer first!'); 
-        return;
-      }
+      if (dist > 2) { toast('Explore a little closer first!'); return; }
       popAt(best.x, best.y);
     } 
-    else if(dist === 1){
-      move(dx,dy);
-    }
+    else if(dist === 1){ move(dx,dy); }
   }
 });
 
@@ -320,8 +299,8 @@ function renderHeroes() {
 }
 
 $('btn-heroes').onclick = () => { renderHeroes(); $('panel-heroes').classList.add('open'); };
-$('btn-shop').onclick=()=>{ $('shop-diamonds').textContent=data.inventory.crystal; $('panel-shop').classList.add('open'); let html = ''; characters.forEach(c=>{ const owned=data.ownedCharacters.includes(c.id); html += `<div class="character-card" style="${owned?'opacity:0.5':''}"><div class="character-avatar" style="background-image: url('images/${c.id}.png');"></div><b>${c.name}</b><small>${owned ? 'Owned' : '💎 '+c.price}</small>${!owned ? `<button onclick="buyChar('${c.id}', ${c.price})">Unlock</button>` : ''}</div>`; }); $('shop-list').innerHTML = html; };
-$('btn-craft').onclick=()=>{ updateUI(); $('panel-craft').classList.add('open'); };
+$('shop-open').onclick=()=>{ $('shop-diamonds').textContent=data.inventory.crystal; $('panel-shop').classList.add('open'); let html = ''; characters.forEach(c=>{ const owned=data.ownedCharacters.includes(c.id); html += `<div class="character-card" style="${owned?'opacity:0.5':''}"><div class="character-avatar" style="background-image: url('images/${c.id}.png');"></div><b>${c.name}</b><small>${owned ? 'Owned' : '💎 '+c.price}</small>${!owned ? `<button onclick="buyChar('${c.id}', ${c.price})">Unlock</button>` : ''}</div>`; }); $('character-list').innerHTML = html; };
+$('build').onclick=()=>{ updateUI(); $('panel-craft').classList.add('open'); };
 $('craft-staff').onclick=()=>{ if(data.inventory.wood>=10 && !data.hasStaff){ data.inventory.wood-=10; data.hasStaff=true; toast('🪄 Staff crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-sword').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasSword){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasSword=true; toast('🗡️ Sword crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 $('craft-shield').onclick=()=>{ if(data.inventory.wood>=10 && data.inventory.stone>=5 && !data.hasShield){ data.inventory.wood-=10; data.inventory.stone-=5; data.hasShield=true; toast('🛡️ Shield crafted!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
@@ -331,7 +310,7 @@ $('craft-wall').onclick=()=>{ if(data.inventory.stone>=5){ data.inventory.stone-
 $('craft-portal').onclick=()=>{ if(data.inventory.wood>=50 && data.inventory.stone>=30 && data.inventory.crystal>=10){ if (isStructureAt(player.x, player.y)) { toast('Not enough space!'); return; } data.inventory.wood-=50; data.inventory.stone-=30; data.inventory.crystal-=10; data.structures.push({type:'portal', x:player.x, y:player.y}); toast('🌑 Dungeon Portal built!'); updateUI(); saveData(); $('panel-craft').classList.remove('open'); } };
 
 window.buyChar = (id, price) => {
-  if(data.inventory.crystal >= price) { data.inventory.crystal -= price; data.ownedCharacters.push(id); data.activeCharacter = id; toast('Unlocked!'); updateUI(); saveData(); $('btn-shop').click(); } else { toast('Not enough diamonds!'); }
+  if(data.inventory.crystal >= price) { data.inventory.crystal -= price; data.ownedCharacters.push(id); data.activeCharacter = id; toast('Unlocked!'); updateUI(); saveData(); $('shop-open').click(); } else { toast('Not enough diamonds!'); }
 };
 
 document.querySelectorAll('[data-dir]').forEach(b=>{let act=()=>{let d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)};b.addEventListener('pointerdown',e=>{e.preventDefault();act()})});
@@ -339,15 +318,8 @@ addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','w'].incl
 
 $('btn-demolish').onclick = () => {
   demolishMode = !demolishMode;
-  if (demolishMode) {
-    $('btn-demolish').style.background = '#e74c3c';
-    $('btn-demolish').style.color = '#fff';
-    toast('Demolish Mode: ON');
-  } else {
-    $('btn-demolish').style.background = '#fff';
-    $('btn-demolish').style.color = '#e74c3c';
-    toast('Demolish Mode: OFF');
-  }
+  if (demolishMode) { $('btn-demolish').style.background = '#e74c3c'; $('btn-demolish').style.color = '#fff'; toast('Demolish Mode: ON'); }
+  else { $('btn-demolish').style.background = '#fff'; $('btn-demolish').style.color = '#e74c3c'; toast('Demolish Mode: OFF'); }
 };
 
 function toast(msg){ $('toast').textContent=msg;$('toast').classList.add('show'); clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); }
