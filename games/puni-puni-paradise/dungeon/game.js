@@ -171,7 +171,7 @@
       : (palette.groundAlt || palette.ground || "#6d8b72");
 
     if (type === "#" || type === "O") {
-      const depth = 30;
+      const depth = 80;
 
       polygon([
         { x: p.x - halfW, y: p.y },
