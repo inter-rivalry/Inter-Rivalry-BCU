@@ -4,6 +4,7 @@
   const ctx = canvas.getContext("2d");
   const $ = id => document.getElementById(id);
   const TILE_W = 150, TILE_H = 75, WALL_H = 48;
+  const ZOOM = 1.5;
   const floors = window.DUNGEON_FLOORS;
   const SIZE = floors[0].map.length;
   let mainData = DungeonSave.readMain();
@@ -40,7 +41,7 @@
   function worldSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
   function cameraOffset(){
     const p=iso(player.x+.5,player.y+.5,0), s=worldSize();
-    camera.x=s.w/2-p.x; camera.y=s.h/2-p.y+20;
+    camera.x=s.w/2/ZOOM-p.x; camera.y=s.h/2/ZOOM-p.y+20;
   }
   function screenPoint(x,y,z=0){const p=iso(x,y,z);return {x:p.x+camera.x,y:p.y+camera.y};}
   function roundedRect(x,y,w,h,r,fill,stroke){
