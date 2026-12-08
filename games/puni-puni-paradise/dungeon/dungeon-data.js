@@ -1,15 +1,16 @@
-/* Fixed dungeon layouts. These are deliberately deterministic: returning to a floor
-   restores the same layout and the save system remembers collected objects. */
 (() => {
   const SIZE = 25;
   const makeFloor = (id, name, subtitle, palette, description, props = {}) => {
     const map = Array.from({length: SIZE}, (_, y) =>
       Array.from({length: SIZE}, (_, x) => (x===0||y===0||x===SIZE-1||y===SIZE-1) ? "#" : ".")
     );
-    // Decorative stone pillars and low walls create connected open areas.
     (props.walls || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="#"; });
     (props.water || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="~"; });
     (props.bridges || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="="; });
+    
+    // Add Secret Walls (These look like walls but can be walked through)
+    (props.secrets || []).forEach(([x,y]) => { if(map[y] && map[y][x]) map[y][x]="O"; });
+    
     const start = props.start || [2,12];
     const stairs = props.stairs || [22,12];
     map[start[1]][start[0]] = "P";
@@ -28,17 +29,20 @@
   window.DUNGEON_FLOORS = [
     makeFloor(1,"Mossy Entrance","The first whisper beneath the island",{
       ground:"#617d68",groundAlt:"#6d8b72",wall:"#344d48",wallTop:"#54776b",water:"#477e91",accent:"#b6f3d2"
-    },"Follow the old stone path. A staircase waits on the eastern side.",{
-      start:[2,12], stairs:[22,12],
+    },"Navigate the maze. Find the secret rooms. Reach the stairs.",{
+      start:[2,2], stairs:[22,22],
       walls:[
-        ...Array.from({length:8},(_,i)=>[7,3+i]), ...Array.from({length:7},(_,i)=>[7,15+i]),
-        ...Array.from({length:7},(_,i)=>[15,3+i]), ...Array.from({length:7},(_,i)=>[15,15+i]),
-        ...Array.from({length:6},(_,i)=>[19,8+i]),
-        [4,5],[5,5],[10,5],[11,5],[11,6],[10,18],[11,18],[12,18],[20,19],[21,19]
+        ...Array.from({length:8},(_,i)=>[7,i+2]),
+        ...Array.from({length:12},(_,i)=>[12,i+2]),
+        ...Array.from({length:8},(_,i)=>[17,i+2]),
+        ...Array.from({length:6},(_,i)=>[7,i+12]),
+        ...Array.from({length:6},(_,i)=>[12,i+12]),
+        [18,12],[19,12],[20,12]
       ],
-      bubbles:[[4,10],[5,3],[9,4],[11,9],[12,14],[17,4],[18,17],[22,7],[23,16],[4,20],[3,8],[6,12],[9,13],[13,5],[14,10],[16,12],[20,5],[21,14],[7,20],[15,21],[22,18],[2,16],[5,22],[18,9],[10,21],[3,6],[6,7],[8,16],[12,20],[14,18],[19,12],[20,22],[16,3]],
-      treasures:[[3,3],[12,3],[21,4],[22,21]],
-      decor:[[2,5,"fern"],[5,8,"mushroom"],[9,3,"fern"],[10,16,"flower"],[13,20,"mushroom"],[17,7,"crystal"],[21,16,"fern"],[23,6,"flower"]]
+      secrets:[[7,10], [12,9], [17,10]], 
+      bubbles:[[3,3],[5,5],[9,3],[14,4],[19,3],[3,15],[8,17],[14,18],[21,15],[5,20],[15,5]],
+      treasures:[[5,8],[15,8],[20,18]],
+      decor:[[2,5,"fern"],[10,3,"flower"]]
     }),
     makeFloor(2,"Crystal Garden","A quiet garden glowing from within",{
       ground:"#526e75",groundAlt:"#60818a",wall:"#304b59",wallTop:"#527b83",water:"#3c8da5",accent:"#9af6ff"
