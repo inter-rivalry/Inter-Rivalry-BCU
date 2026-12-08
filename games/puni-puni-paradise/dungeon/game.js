@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -12,26 +11,15 @@
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
 
-  // Repair progression data before selecting the starting floor.
   save.collectedBubbles = Array.isArray(save.collectedBubbles) ? save.collectedBubbles : [];
   save.collectedTreasures = Array.isArray(save.collectedTreasures) ? save.collectedTreasures : [];
   save.activatedSwitches = Array.isArray(save.activatedSwitches) ? save.activatedSwitches : [];
   save.completedFloors = Array.isArray(save.completedFloors) ? save.completedFloors : [];
-  save.visitedFloors = Array.isArray(save.visitedFloors) && save.visitedFloors.length
-    ? save.visitedFloors
-    : [1];
+  save.visitedFloors = Array.isArray(save.visitedFloors) && save.visitedFloors.length ? save.visitedFloors : [1];
   save.playerByFloor = save.playerByFloor || {};
 
-  save.unlockedFloor = Math.max(
-    1,
-    Math.min(floors.length, Number(save.unlockedFloor) || 1)
-  );
-
-  // Never restore a floor that hasn't been unlocked.
-  save.currentFloor = Math.max(
-    1,
-    Math.min(save.unlockedFloor, Number(save.currentFloor) || 1)
-  );
+  save.unlockedFloor = Math.max(1, Math.min(floors.length, Number(save.unlockedFloor) || 1));
+  save.currentFloor = Math.max(1, Math.min(save.unlockedFloor, Number(save.currentFloor) || 1));
 
   let floorIndex = save.currentFloor - 1;
   let floor = floors[floorIndex];
@@ -49,36 +37,23 @@
   let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
   const bubblePops = new Map();
   let camera = { x: 0, y: 0 };
+  let walkTimer = null; // NEW: For fixing the animation bug
+
+  // --- DUNGEON IMAGES ---
+  const chestImage = new Image(); chestImage.src = "images/chest.png";
+  const stairsImage = new Image(); stairsImage.src = "images/steps.png";
+  const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
 
   let sprite = new Image();
   let walkSprites = [];
-
-  const chestImage = new Image();
-  chestImage.src = "games/chest.png";
-
-  const stairsImage = new Image();
-  stairsImage.src = "games/steps.png";
-
-  const diamondImage = new Image();
-  diamondImage.src = "games/diamond.png";
-
-  const imgTree = new Image();
-  imgTree.src = "../images/tree.png";
-
   const characterId = mainData.activeCharacter || "zen";
 
   sprite.src = `../images/${characterId}.png`;
-
   for (let i = 1; i <= 4; i++) {
     const img = new Image();
     img.src = `../images/${characterId}_walk_${i}.png`;
     walkSprites.push(img);
   }
-
-  let spriteReady = false;
-  sprite.onload = () => {
-    spriteReady = true;
-  };
 
   const tileAt = (x, y) => floor.map[y]?.[x] || "#";
 
@@ -104,53 +79,32 @@
     canvas.height = Math.floor(canvas.clientHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
-
   window.addEventListener("resize", resize);
   window.addEventListener("orientationchange", () => setTimeout(resize, 120));
   resize();
 
   function iso(x, y, z = 0) {
-    return {
-      x: (x - y) * TILE_W / 2,
-      y: (x + y) * TILE_H / 2 - z
-    };
+    return { x: (x - y) * TILE_W / 2, y: (x + y) * TILE_H / 2 - z };
   }
-
-  function worldSize() {
-    return { w: canvas.clientWidth, h: canvas.clientHeight };
-  }
-
+  function worldSize() { return { w: canvas.clientWidth, h: canvas.clientHeight }; }
   function cameraOffset() {
     const p = iso(player.x + .5, player.y + .5, 0);
     const s = worldSize();
     camera.x = s.w / 2 - p.x;
     camera.y = s.h / 2 - p.y + 20;
   }
-
   function screenPoint(x, y, z = 0) {
     const p = iso(x, y, z);
     return { x: p.x + camera.x, y: p.y + camera.y };
   }
-
   function polygon(points, fill, stroke = null, lineWidth = 1) {
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
-
-    for (let i = 1; i < points.length; i++) {
-      ctx.lineTo(points[i].x, points[i].y);
-    }
-
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
     ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
   }
-
   function tileDiamond(p, halfW, halfH, fill, stroke = null) {
     polygon([
       { x: p.x, y: p.y - halfH },
@@ -162,62 +116,26 @@
 
   function drawTile(x, y, type) {
     const p = screenPoint(x + .5, y + .5);
-    const halfW = TILE_W / 2 - 1;
-    const halfH = TILE_H / 2 - 1;
+    const halfW = TILE_W / 2 - 1, halfH = TILE_H / 2 - 1;
     const palette = floor.palette || {};
-
-    const ground = ((x + y) % 2 === 0)
-      ? (palette.ground || "#617d68")
-      : (palette.groundAlt || palette.ground || "#6d8b72");
+    const ground = ((x + y) % 2 === 0) ? (palette.ground || "#617d68") : (palette.groundAlt || palette.ground || "#6d8b72");
 
     if (type === "#" || type === "O") {
-      const depth = 80;
-
-      polygon([
-        { x: p.x - halfW, y: p.y },
-        { x: p.x, y: p.y + halfH },
-        { x: p.x, y: p.y + halfH + depth },
-        { x: p.x - halfW, y: p.y + depth }
-      ], "#4a4e69", "#22223b");
-
-      polygon([
-        { x: p.x, y: p.y + halfH },
-        { x: p.x + halfW, y: p.y },
-        { x: p.x + halfW, y: p.y + depth },
-        { x: p.x, y: p.y + halfH + depth }
-      ], "#3a3e59", "#1a1a2b");
-
+      const depth = 80; 
+      polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#4a4e69", "#22223b");
+      polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#3a3e59", "#1a1a2b");
       tileDiamond(p, halfW, halfH, "#6a6e89", "#22223b");
       return;
     }
 
     const depth = 22;
-
-    polygon([
-      { x: p.x - halfW, y: p.y },
-      { x: p.x, y: p.y + halfH },
-      { x: p.x, y: p.y + halfH + depth },
-      { x: p.x - halfW, y: p.y + depth }
-    ], "#6b9e46", "#588537");
-
-    polygon([
-      { x: p.x, y: p.y + halfH },
-      { x: p.x + halfW, y: p.y },
-      { x: p.x + halfW, y: p.y + depth },
-      { x: p.x, y: p.y + halfH + depth }
-    ], "#538236", "#416b28");
-
+    polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#6b9e46", "#588537");
+    polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#538236", "#416b28");
     tileDiamond(p, halfW, halfH, ground, "rgba(0,0,0,0.1)");
 
-    ctx.strokeStyle = "#9ee076";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(p.x - halfW + 6, p.y + 2);
-    ctx.lineTo(p.x - 25, p.y + halfH - 4);
-    ctx.lineTo(p.x, p.y + halfH - 2);
-    ctx.lineTo(p.x + 25, p.y + halfH - 4);
-    ctx.lineTo(p.x + halfW - 6, p.y + 2);
-    ctx.stroke();
+    ctx.strokeStyle = "#9ee076"; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(p.x - halfW + 6, p.y + 2); ctx.lineTo(p.x - 25, p.y + halfH - 4);
+    ctx.lineTo(p.x, p.y + halfH - 2); ctx.lineTo(p.x + 25, p.y + halfH - 4); ctx.lineTo(p.x + halfW - 6, p.y + 2); ctx.stroke();
 
     if (type === "~") {
       tileDiamond(p, halfW, halfH, palette.water || "#477e91", "rgba(190,240,255,.22)");
@@ -228,68 +146,37 @@
 
   function drawStairs(x, y) {
     if (stairsImage.complete && stairsImage.naturalWidth) {
-      const w = 120;
-      const h = 120;
+      const w = 120, h = 120;
       ctx.drawImage(stairsImage, x - w / 2, y - h + 30, w, h);
     } else {
-      ctx.save();
-      ctx.translate(x, y - 3);
-      ctx.fillStyle = "#d9c49a";
-
-      for (let i = 0; i < 5; i++) {
-        ctx.fillRect(-48 + i * 5, -i * 12, 96 - i * 10, 12);
-        ctx.fillStyle = "#fff0bd";
-      }
-
+      ctx.save(); ctx.translate(x, y - 3); ctx.fillStyle = "#d9c49a";
+      for (let i = 0; i < 5; i++) { ctx.fillRect(-48 + i * 5, -i * 12, 96 - i * 10, 12); ctx.fillStyle = "#fff0bd"; }
       ctx.restore();
     }
-
-    ctx.fillStyle = "#fff0b8";
-    ctx.font = "bold 14px system-ui";
-    ctx.textAlign = "center";
-    ctx.fillText("NEXT FLOOR", x, y - 80);
+    ctx.fillStyle = "#fff0b8"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.fillText("NEXT FLOOR", x, y - 80);
   }
 
   function drawSwitch(x, y) {
-    ctx.save();
-    ctx.translate(x, y - 4);
-    ctx.fillStyle = "#b9a3ff";
-    ctx.shadowColor = "#b9a3ff";
-    ctx.shadowBlur = 12;
-
-    ctx.beginPath();
-    ctx.arc(0, 0, 8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "#eee5ff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
+    ctx.save(); ctx.translate(x, y - 4); ctx.fillStyle = "#b9a3ff"; ctx.shadowColor = "#b9a3ff"; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = "#eee5ff"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
   }
 
   function drawBubble(p, z = {}) {
     const radius = TILE_W / 2 - 35;
-    const progress = z.popping
-      ? Math.min(1, (performance.now() - (z.popAt || 0)) / 500)
-      : 0;
-
+    const progress = z.popping ? Math.min(1, (performance.now() - (z.popAt || 0)) / 500) : 0;
     let scaleX = 1, scaleY = 1;
 
     if (z.popping) {
-      if (progress < .2) {
-        scaleX = 1 + progress * 1.5;
-        scaleY = 1 - progress * .5;
-      } else {
-        scaleX = Math.max(0, 1.3 * (1 - (progress - .2) / .8));
-        scaleY = Math.max(0, .9 * (1 - (progress - .2) / .8));
-      }
+      if (progress < .2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * .5; }
+      else { scaleX = Math.max(0, 1.3 * (1 - (progress - .2) / .8)); scaleY = Math.max(0, .9 * (1 - (progress - .2) / .8)); }
     }
 
     ctx.save();
     ctx.translate(p.x, p.y - radius * .5 - 8);
     ctx.scale(scaleX, scaleY);
 
+    // Glass Dome
     ctx.beginPath();
     ctx.arc(0, 0, radius, Math.PI, 0);
     ctx.lineTo(radius, radius * .4);
@@ -301,24 +188,17 @@
     glassGrad.addColorStop(0, "rgba(255,255,255,.42)");
     glassGrad.addColorStop(.5, "rgba(200,255,255,.13)");
     glassGrad.addColorStop(1, "rgba(150,220,255,.22)");
-
     ctx.fillStyle = glassGrad;
     ctx.fill();
 
+    // Diamond INSIDE
     if (diamondImage.complete && diamondImage.naturalWidth) {
-      const diamondSize = radius * .92;
-
+      const diamondSize = radius * 0.9;
       ctx.save();
       ctx.globalAlpha = z.popping ? Math.max(0, 1 - progress) : 1;
       ctx.shadowColor = "#9ffcff";
-      ctx.shadowBlur = 12;
-      ctx.drawImage(
-        diamondImage,
-        -diamondSize / 2,
-        -diamondSize / 2 + radius * .08,
-        diamondSize,
-        diamondSize
-      );
+      ctx.shadowBlur = 15;
+      ctx.drawImage(diamondImage, -diamondSize / 2, -diamondSize / 2 + radius * 0.1, diamondSize, diamondSize);
       ctx.restore();
     }
 
@@ -331,29 +211,6 @@
       ctx.ellipse(-radius * .4, -radius * .5, radius * .25, radius * .15, -.4, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(255,255,255,.9)";
       ctx.fill();
-
-      const t = performance.now() * .001;
-
-      for (let i = 0; i < 6; i++) {
-        const seed = i * 12.9898 + 78.233;
-        const n1 = Math.sin(seed) * 43758.5453;
-        const rx1 = n1 - Math.floor(n1);
-        const n2 = Math.sin(seed + 3.1) * 43758.5453;
-        const ry1 = n2 - Math.floor(n2);
-
-        const gx = (rx1 - .5) * radius * 1.5;
-        const gy = -ry1 * radius * .8;
-        const tw = .5 + .5 * Math.sin(t * 4 + i * 1.7);
-        const hue = (t * 100 + i * 60) % 360;
-
-        ctx.save();
-        ctx.globalAlpha = .4 + tw * .6;
-        ctx.fillStyle = `hsl(${hue},100%,80%)`;
-        ctx.beginPath();
-        ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
     }
 
     ctx.restore();
@@ -364,7 +221,6 @@
     if (t >= 1) return;
 
     const N = 30;
-
     for (let i = 0; i < N; i++) {
       const a = i / N * Math.PI * 2;
       const speed = 60 + (i % 5) * 18;
@@ -411,25 +267,17 @@
   }
 
   function drawDecor() {
-    floor.decor.forEach(([x, y, type]) => {
+    floor.decor.forEach(([x, y, type], i) => {
       const p = screenPoint(x + .5, y + .5, 3);
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      if (type === "fern" || type === "tree") {
-        if (imgTree.complete && imgTree.naturalWidth) {
-          ctx.drawImage(imgTree, -40, -60, 80, 80);
-        }
-      } else if (type === "crystal") {
+      if (type === "crystal") {
         if (diamondImage.complete && diamondImage.naturalWidth) {
           ctx.drawImage(diamondImage, -20, -30, 40, 40);
         }
       } else {
-        ctx.fillStyle =
-          type === "flower" ? "#ffd9e8" :
-          type === "mushroom" ? "#f2c4a4" :
-          "#8fc7a1";
-
+        ctx.fillStyle = type === "flower" ? "#ffd9e8" : type === "mushroom" ? "#f2c4a4" : "#8fc7a1";
         ctx.beginPath();
         ctx.ellipse(0, -4, 6, 9, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -445,7 +293,6 @@
 
     if (player.moving) {
       const frame = Math.floor(performance.now() / 130) % walkSprites.length;
-
       if (walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) {
         img = walkSprites[frame];
       }
@@ -570,14 +417,12 @@
     const el = $("toast");
     el.textContent = message;
     el.classList.add("show");
-
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), 1700);
   }
 
   function updateHud() {
     mainData = DungeonSave.readMain();
-
     $("health").textContent = mainData.inventory.health ?? 100;
     $("crystal").textContent = mainData.inventory.crystal || 0;
     $("floor-name").textContent = `${floor.name} · Floor ${floor.id}`;
@@ -588,19 +433,10 @@
 
   function saveAll() {
     save.currentFloor = floor.id;
-
-    save.visitedFloors = [
-      ...new Set([...(save.visitedFloors || []), floor.id])
-    ];
-
+    save.visitedFloors = [...new Set([...(save.visitedFloors || []), floor.id])];
     save.completedFloors = save.completedFloors || [];
     save.playerByFloor = save.playerByFloor || {};
-
-    save.playerByFloor[floor.id] = {
-      x: player.x,
-      y: player.y
-    };
-
+    save.playerByFloor[floor.id] = { x: player.x, y: player.y };
     DungeonSave.writeDungeon(save);
   }
 
@@ -611,13 +447,9 @@
 
   function finishBubblePop(index, floorId) {
     const popKey = `${floorId}:${index}`;
-
     if (!bubblePops.has(popKey)) return;
-
     bubblePops.delete(popKey);
-
     const collectedKey = `${floorId}:${index}`;
-
     if (!save.collectedBubbles.includes(collectedKey)) {
       save.collectedBubbles.push(collectedKey);
       DungeonSave.addCrystals(5);
@@ -629,13 +461,8 @@
 
   function startBubblePop(index) {
     const popKey = `${floor.id}:${index}`;
-
     if (collected("bubble", index) || bubblePops.has(popKey)) return;
-
-    bubblePops.set(popKey, {
-      popping: true,
-      popAt: performance.now()
-    });
+    bubblePops.set(popKey, { popping: true, popAt: performance.now() });
   }
 
   function collectAt() {
@@ -654,43 +481,27 @@
     });
 
     floor.switches.forEach(([x, y], i) => {
-      if (
-        player.x === x &&
-        player.y === y &&
-        !save.activatedSwitches.includes(keyFor("switch", i))
-      ) {
+      if (player.x === x && player.y === y && !save.activatedSwitches.includes(keyFor("switch", i))) {
         save.activatedSwitches.push(keyFor("switch", i));
         showToast("Ancient switch awakened!");
       }
     });
 
-    // Reaching the stairs completes this floor and unlocks the next.
     if (player.x === floor.stairs[0] && player.y === floor.stairs[1]) {
       const completedId = floor.id;
-
       if (!save.completedFloors.includes(completedId)) {
         save.completedFloors.push(completedId);
       }
-
       if (completedId < floors.length) {
-        save.unlockedFloor = Math.max(
-          Number(save.unlockedFloor) || 1,
-          completedId + 1
-        );
-
+        save.unlockedFloor = Math.max(Number(save.unlockedFloor) || 1, completedId + 1);
         save.unlockedFloor = Math.min(save.unlockedFloor, floors.length);
-
         saveAll();
         showToast(`Floor ${completedId + 1} unlocked!`);
         changeFloor(completedId + 1);
         return;
       } else {
         saveAll();
-
-        showFloorCard(
-          "The dungeon heart stirs",
-          "You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update."
-        );
+        showFloorCard("The dungeon heart stirs", "You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");
       }
     }
 
@@ -705,11 +516,7 @@
 
     for (let i = floor.bubbles.length - 1; i >= 0; i--) {
       const [bx, by] = floor.bubbles[i];
-
-      if (
-        collected("bubble", i) ||
-        bubblePops.has(`${floor.id}:${i}`)
-      ) continue;
+      if (collected("bubble", i) || bubblePops.has(`${floor.id}:${i}`)) continue;
 
       const p = screenPoint(bx + .5, by + .5, 20);
       const r = TILE_W / 2 - 35;
@@ -729,14 +536,12 @@
 
   function move(dx, dy) {
     const now = performance.now();
-
     if (now - moveCooldown < 95) return;
     moveCooldown = now;
 
     const nx = player.x + dx;
     const ny = player.y + dy;
 
-    // Secret walls can be opened by walking into them.
     if (nx < 0 || ny < 0 || ny >= floor.map.length || nx >= floor.map[0].length) {
       player.moving = false;
       return;
@@ -745,11 +550,7 @@
     const tile = tileAt(nx, ny);
 
     if (tile === "O") {
-      floor.map[ny] =
-        floor.map[ny].substring(0, nx) +
-        "." +
-        floor.map[ny].substring(nx + 1);
-
+      floor.map[ny] = floor.map[ny].substring(0, nx) + "." + floor.map[ny].substring(nx + 1);
       showToast("Secret passage discovered!");
       saveAll();
       return;
@@ -763,11 +564,12 @@
     player.x = nx;
     player.y = ny;
     player.moving = true;
+    
+    // FIX: Reset the walking animation after a short delay
+    clearTimeout(walkTimer);
+    walkTimer = setTimeout(() => { player.moving = false; }, 150);
 
-    player.dir =
-      dx < 0 ? "left" :
-      dx > 0 ? "right" :
-      dy < 0 ? "up" : "down";
+    player.dir = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down";
 
     collectAt();
     saveAll();
@@ -775,14 +577,7 @@
 
   function changeFloor(id) {
     id = Number(id);
-
-    // Reject invalid floors and floors that have not been unlocked.
-    if (
-      !Number.isInteger(id) ||
-      id < 1 ||
-      id > floors.length ||
-      id > save.unlockedFloor
-    ) {
+    if (!Number.isInteger(id) || id < 1 || id > floors.length || id > save.unlockedFloor) {
       showToast("That floor is still locked!");
       return false;
     }
@@ -791,33 +586,22 @@
     if (!next) return false;
 
     save.playerByFloor = save.playerByFloor || {};
-
-    // Preserve the player's position on the floor being left.
-    save.playerByFloor[floor.id] = {
-      x: player.x,
-      y: player.y
-    };
+    save.playerByFloor[floor.id] = { x: player.x, y: player.y };
 
     floorIndex = id - 1;
     floor = next;
 
     const pos = save.playerByFloor[id];
-
     player.x = pos?.x ?? next.start[0];
     player.y = pos?.y ?? next.start[1];
     player.moving = false;
 
     save.currentFloor = id;
-
-    save.visitedFloors = [
-      ...new Set([...(save.visitedFloors || []), id])
-    ];
+    save.visitedFloors = [...new Set([...(save.visitedFloors || []), id])];
 
     saveAll();
     updateHud();
-
     showFloorCard(`Floor ${id}: ${next.name}`, next.subtitle);
-
     return true;
   }
 
@@ -833,74 +617,39 @@
 
   $("exit-button").addEventListener("click", () => {
     saveAll();
-
     try {
       if (window.parent && window.parent !== window) {
         const frame = window.parent.document.getElementById("dungeon-frame");
-
         if (frame) {
           frame.style.display = "none";
           return;
         }
       }
     } catch (e) {}
-
     window.location.href = "../index.html";
   });
 
   window.addEventListener("keydown", e => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-
-    const keys = {
-      ArrowUp: [0, -1],
-      w: [0, -1],
-      ArrowDown: [0, 1],
-      s: [0, 1],
-      ArrowLeft: [-1, 0],
-      a: [-1, 0],
-      ArrowRight: [1, 0],
-      d: [1, 0]
-    };
-
-    if (keys[key]) {
-      e.preventDefault();
-      move(...keys[key]);
-    }
+    const keys = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] };
+    if (keys[key]) { e.preventDefault(); move(...keys[key]); }
   });
 
   document.querySelectorAll("[data-dir]").forEach(button => {
-    const dirs = {
-      up: [0, -1],
-      down: [0, 1],
-      left: [-1, 0],
-      right: [1, 0]
-    };
-
+    const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     let repeat = null;
     let pointerUsed = false;
 
     const start = e => {
       e.preventDefault();
       pointerUsed = true;
-
-      try {
-        button.setPointerCapture(e.pointerId);
-      } catch (_) {}
-
+      try { button.setPointerCapture(e.pointerId); } catch (_) {}
       move(...dirs[button.dataset.dir]);
-
       clearInterval(repeat);
-
-      repeat = setInterval(
-        () => move(...dirs[button.dataset.dir]),
-        145
-      );
+      repeat = setInterval(() => move(...dirs[button.dataset.dir]), 145);
     };
 
-    const stop = () => {
-      clearInterval(repeat);
-      repeat = null;
-    };
+    const stop = () => { clearInterval(repeat); repeat = null; };
 
     button.addEventListener("pointerdown", start);
     button.addEventListener("pointerup", stop);
@@ -908,49 +657,27 @@
     window.addEventListener("pointerup", stop);
 
     button.addEventListener("click", e => {
-      if (pointerUsed) {
-        pointerUsed = false;
-        return;
-      }
-
-      e.preventDefault();
-      move(...dirs[button.dataset.dir]);
+      if (pointerUsed) { pointerUsed = false; return; }
+      e.preventDefault(); move(...dirs[button.dataset.dir]);
     });
   });
 
-  // FLOOR SELECTION MENU
   $("btn-back-floor").addEventListener("click", () => {
     const list = $("floor-menu-list");
     list.innerHTML = "";
 
-    // The menu is based on unlocked progress, not visited floors.
-    const unlocked = Math.max(
-      1,
-      Math.min(floors.length, Number(save.unlockedFloor) || 1)
-    );
+    const unlocked = Math.max(1, Math.min(floors.length, Number(save.unlockedFloor) || 1));
 
     for (let floorNum = 1; floorNum <= unlocked; floorNum++) {
       const floorData = floors[floorNum - 1];
       if (!floorData) continue;
 
       const btn = document.createElement("button");
-
       btn.type = "button";
-      btn.textContent =
-        `Floor ${floorNum}: ${floorData.name}` +
-        (floor.id === floorNum ? " (Current)" : "");
-
-      btn.style.cssText =
-        "border:1px solid #fff;" +
-        "padding:10px;" +
-        "border-radius:12px;" +
-        "background:#2c3e50;" +
-        "color:#fff;" +
-        "font-weight:bold;" +
-        "cursor:pointer;" +
-        "width:100%;" +
-        "text-align:left;" +
-        "margin-bottom:5px;";
+      btn.textContent = `Floor ${floorNum}: ${floorData.name}` + (floor.id === floorNum ? " (Current)" : "");
+      
+      // Bigger button styling
+      btn.style.cssText = "border:2px solid #fff; padding:15px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer; width:100%; text-align:left; margin-bottom:8px; font-size:16px;";
 
       if (floor.id === floorNum) {
         btn.style.background = "#8d78d2";
@@ -960,12 +687,8 @@
       btn.addEventListener("click", () => {
         if (floor.id !== floorNum) {
           const changed = changeFloor(floorNum);
-
-          if (changed) {
-            showToast(`Returned to Floor ${floorNum}`);
-          }
+          if (changed) showToast(`Returned to Floor ${floorNum}`);
         }
-
         $("floor-menu").hidden = true;
       });
 
@@ -975,26 +698,16 @@
     $("floor-menu").hidden = false;
   });
 
-  // Cancel closes the menu without changing floors.
   $("close-floor-menu").addEventListener("click", () => {
     $("floor-menu").hidden = true;
   });
 
-  // Also close the menu if the dark area outside its panel is clicked.
   $("floor-menu").addEventListener("click", e => {
-    if (e.target === $("floor-menu")) {
-      $("floor-menu").hidden = true;
-    }
+    if (e.target === $("floor-menu")) $("floor-menu").hidden = true;
   });
 
   updateHud();
-
-  if (!save.visitedFloors.includes(floor.id)) {
-    showFloorCard(`Welcome to ${floor.name}`, floor.subtitle);
-  }
-
-  // Persist repaired save fields.
+  if (!save.visitedFloors.includes(floor.id)) showFloorCard(`Welcome to ${floor.name}`, floor.subtitle);
   saveAll();
-
   requestAnimationFrame(draw);
 })();
