@@ -21,7 +21,7 @@ const characters = [
   {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
 ];
 
-// EXACT original character image loader
+// EXACT ORIGINAL 4-FRAME WALKING LOADER
 const charImages = {};
 characters.forEach(c => {
   charImages[c.id] = { idle: new Image(), walk: [] };
@@ -37,8 +37,8 @@ characters.forEach(c => {
 let timeOfDay = 0; 
 let isSleeping = false;
 let screenShake = 0;
+let moveCooldown = 0;
 let demolishMode = false;
-let pendingTarget = null; // For auto-walk
 
 let data = {
   inventory: {wood:0, stone:0, crystal:0, health:100, fruit:0},
@@ -62,8 +62,7 @@ function loadData() {
 function saveData() { localStorage.setItem('puniPuniSave', JSON.stringify(data)); }
 loadData();
 
-// EXACT original player state
-let player={x:14,y:15,px:14,py:15,targetX:14,targetY:15,walkProgress:1,dir:'down',step:0,moving:false};
+let player={x:14,y:15,dir:'down'};
 
 // --- MAP INIT ---
 let world=[];
@@ -122,7 +121,7 @@ function drawMapTile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- EXACT ORIGINAL BUBBLE ---
+// --- THE DOME BUBBLE ---
 function drawBubble(p, z){
   const radius = tileW/2 - 15; 
   const domeHeight = 55; 
@@ -190,41 +189,33 @@ function drawStructures(){
   });
 }
 
-// --- EXACT ORIGINAL CHARACTER ANIMATION ---
+// --- WALKING ANIMATION (RESTORED) ---
 function drawCharacter(){
   const styleId = data.activeCharacter;
   const images = charImages[styleId];
   
-  if (player.walkProgress < 1) { 
-    player.walkProgress += 0.08; 
-    if (player.walkProgress >= 1) { 
-      player.walkProgress = 1; 
-      player.x = player.targetX; 
-      player.y = player.targetY; 
-      player.moving = false; 
-      
-      if (pendingTarget && player.x === pendingTarget.x && player.y === pendingTarget.y) {
-        popAt(pendingTarget.x, pendingTarget.y);
-        pendingTarget = null; 
-      }
-    } 
-  }
+  if (moveCooldown > 0) moveCooldown--;
+  
+  // Bouncing hop animation
+  let bob = moveCooldown > 0 ? -Math.sin((moveCooldown / 10) * Math.PI) * 12 : Math.sin(frame * 0.05) * 2;
 
-  const curX = player.px + (player.targetX - player.px) * player.walkProgress; 
-  const curY = player.py + (player.targetY - player.py) * player.walkProgress;
-  let p = screen(curX, curY); 
-  let bob = player.moving ? -Math.abs(Math.sin(player.walkProgress * Math.PI * 2)) * 12 : Math.sin(frame * 0.05) * 2;
-
-  let feetScreenPos = screen(curX, curY);
+  let p = screen(player.x, player.y); 
+  let feetScreenPos = screen(player.x, player.y);
+  
   ctx.save(); ctx.translate(feetScreenPos.x, feetScreenPos.y - 20); 
   let shadowScale = 1 - (bob * -0.02); ctx.scale(shadowScale, shadowScale);
   ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(0, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill(); 
   ctx.restore();
 
-  ctx.save(); ctx.translate(p.x, p.y - 20); ctx.translate(0, bob); 
+  ctx.save(); 
+  ctx.translate(p.x, p.y - 20 + bob); 
+  
   let currentImg = images.idle;
-  if (player.moving && images.walk.length === 4) {
-    let frameIndex = Math.floor(player.walkProgress * 4); if (frameIndex > 3) frameIndex = 3;
+  
+  // Use walking frames if moving
+  if (moveCooldown > 0 && images.walk.length === 4) {
+    let frameIndex = Math.floor(((10 - moveCooldown) / 10) * 4); 
+    if (frameIndex > 3) frameIndex = 3;
     if (images.walk[frameIndex] && images.walk[frameIndex].complete) currentImg = images.walk[frameIndex];
   }
 
@@ -235,25 +226,30 @@ function drawCharacter(){
     ctx.fillStyle = '#ffb8d2'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); 
   }
 
-  if (data.hasStaff) { if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50); }
-  else if (data.hasSword) { if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40); }
+  if (data.hasStaff) { 
+    if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50); 
+  }
+  else if (data.hasSword) { 
+    if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40); 
+  }
   ctx.restore();
 }
 
 // --- INTERACTION ---
 function move(dx,dy){
-  if(player.walkProgress < 0.5 || isSleeping) return; 
-  let nx = player.targetX + dx; 
-  let ny = player.targetY + dy;
+  if(moveCooldown > 0) return; 
+  let nx = player.x + dx; 
+  let ny = player.y + dy;
   
   if(nx<0||ny<0||nx>=cols||ny>=rows)return;
   if (data.placedWalls.some(w => w.x === nx && w.y === ny)) { toast('🧱 Wall!'); return; }
   if (isStructureAt(nx, ny)) { toast('🚧 Blocked!'); return; }
   
   player.dir=dx<0?'left':dx>0?'right':dy<0?'up':'down';
-  player.px = player.x; player.py = player.y; 
-  player.targetX = nx; player.targetY = ny; 
-  player.walkProgress = 0; player.moving = true;
+  player.x = nx; player.y = ny;
+  moveCooldown = 10; 
+  
+  if(world[ny][nx].covered && !world[ny][nx].popping) popAt(nx, ny);
 }
 
 function isStructureAt(nx, ny) {
@@ -265,7 +261,7 @@ function isStructureAt(nx, ny) {
 
 function popAt(x,y){
   let z=world[y]?.[x];if(!z||!z.covered||z.popping)return;
-  let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Too far!');return}
+  let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Explore a little closer first!');return}
   z.popping=true;z.popAt=performance.now(); screenShake = 4;
   if(soundOn){ try{ let ctxS = new (window.AudioContext||window.webkitAudioContext)(); let o=ctxS.createOscillator(),g=ctxS.createGain(); o.type='sine'; o.frequency.setValueAtTime(800, ctxS.currentTime); o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15); g.gain.setValueAtTime(0.2, ctxS.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2); o.connect(g); g.connect(ctxS.destination); o.start(); o.stop(ctxS.currentTime+0.21); }catch(e){} }
   setTimeout(()=>{
