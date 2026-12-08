@@ -21,8 +21,17 @@ const characters = [
   {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
 ];
 
+// --- FIXED CHARACTER LOADER (IDLE + WALK) ---
 const charImages = {};
-characters.forEach(c => { const img = new Image(); img.src = `images/${c.id}.png`; img.onload = () => { charImages[c.id] = img; }; });
+characters.forEach(c => {
+  charImages[c.id] = { idle: new Image(), walk: [] };
+  charImages[c.id].idle.src = `images/${c.id}.png`;
+  for(let i=1; i<=4; i++) {
+    let img = new Image();
+    img.src = `images/${c.id}_walk_${i}.png`;
+    charImages[c.id].walk.push(img);
+  }
+});
 
 // --- STATE ---
 let timeOfDay = 0; 
@@ -214,7 +223,6 @@ function drawCharacter(){
   ctx.restore();
 }
 
-// --- INTERACTION ---
 function move(dx,dy){
   if(moveCooldown > 0) return; 
   let nx = player.x + dx; 
