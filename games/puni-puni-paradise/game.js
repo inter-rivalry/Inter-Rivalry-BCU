@@ -22,15 +22,7 @@ const characters = [
 ];
 
 const charImages = {};
-characters.forEach(c => {
-  charImages[c.id] = { idle: new Image(), walk: [] };
-  charImages[c.id].idle.src = `images/${c.id}.png`;
-  for(let i=1; i<=4; i++) {
-    let img = new Image();
-    img.src = `images/${c.id}_walk_${i}.png`;
-    charImages[c.id].walk.push(img);
-  }
-});
+characters.forEach(c => { const img = new Image(); img.src = `images/${c.id}.png`; img.onload = () => { charImages[c.id] = img; }; });
 
 // --- STATE ---
 let timeOfDay = 0; 
@@ -120,63 +112,26 @@ function drawMapTile(x,y){
  drawObject(p,z.kind,x,y);
 }
 
-// --- THE EXACT BUBBLE FROM YOUR SCREENSHOT ---
+// --- EXACT BUBBLE FROM YOUR FILE ---
 function drawBubble(p, z){
-  const radius = tileW * 0.42; // Perfect round size inside the block
+  const radius = tileW/2 - 35; 
   let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
   let scaleX = 1, scaleY = 1;
-  
   if (z.popping) {
     if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
     else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
   }
-
-  ctx.save(); 
-  // Shift up slightly so the bottom flat edge sits on the grass
-  ctx.translate(p.x, p.y - 15); 
-  ctx.scale(scaleX, scaleY);
-
-  // 1. Clip to the bottom half to make it a perfect dome
-  ctx.beginPath();
-  ctx.rect(-radius*2, -radius*2, radius*4, radius*2); // Top half
-  ctx.clip();
-
-  // 2. Draw the perfect circle
-  ctx.beginPath(); 
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
-  
-  const glassGrad = ctx.createLinearGradient(0, -radius, 0, radius);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)'); 
-  glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.15)'); 
-  glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.3)');
-  
-  ctx.fillStyle = glassGrad; 
-  ctx.fill(); 
-  
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; 
-  ctx.lineWidth = 5; 
-  ctx.stroke();
-
-  // 3. Add the thick white rim at the bottom
-  ctx.beginPath();
-  ctx.moveTo(-radius, 0);
-  ctx.lineTo(radius, 0);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-
-  // 4. Add the highlight
+  ctx.save(); ctx.translate(p.x, p.y - radius*0.5); ctx.scale(scaleX, scaleY);
+  ctx.beginPath(); ctx.arc(0, 0, radius, Math.PI, 0); ctx.lineTo(radius, radius*0.4); ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); ctx.lineTo(-radius, 0); ctx.closePath();
+  const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.4)'); glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
+  ctx.fillStyle = glassGrad; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 3; ctx.stroke();
   if (!z.popping) {
-    ctx.beginPath(); 
-    ctx.ellipse(-radius*0.4, -radius*0.6, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; 
-    ctx.fill();
-    
-    // Tiny glitter
+    ctx.beginPath(); ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill();
     const t = performance.now() * 0.001;
-    for (let i = 0; i < 5; i++){
+    for (let i = 0; i < 6; i++){
       const seed = i * 12.9898 + 78.233; const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
-      const gx = (rx1 - 0.5) * radius * 1.2; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
+      const gx = (rx1 - 0.5) * radius * 1.5; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
       ctx.save(); ctx.globalAlpha = 0.4 + tw * 0.6; ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; ctx.beginPath(); ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); ctx.fill(); ctx.restore();
     }
   }
@@ -239,9 +194,7 @@ function drawCharacter(){
   ctx.fillStyle = 'rgba(30, 50, 30, 0.3)'; ctx.beginPath(); ctx.ellipse(0, 22, 28, 10, 0, 0, Math.PI*2); ctx.fill(); 
   ctx.restore();
 
-  ctx.save(); 
-  ctx.translate(p.x, p.y - 20 + bob); 
-  
+  ctx.save(); ctx.translate(p.x, p.y - 20 + bob); 
   let currentImg = images.idle;
   
   if (moveCooldown > 0 && images.walk.length === 4) {
@@ -256,15 +209,12 @@ function drawCharacter(){
     ctx.fillStyle = '#ffb8d2'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI*2); ctx.fill(); 
   }
 
-  if (data.hasStaff) { 
-    if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50); 
-  }
-  else if (data.hasSword) { 
-    if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40); 
-  }
+  if (data.hasStaff) { if (imgStaff.complete && imgStaff.naturalWidth > 0) ctx.drawImage(imgStaff, 30, -20, 50, 50); }
+  else if (data.hasSword) { if (imgSword.complete && imgSword.naturalWidth > 0) ctx.drawImage(imgSword, 30, -10, 40, 40); }
   ctx.restore();
 }
 
+// --- INTERACTION ---
 function move(dx,dy){
   if(moveCooldown > 0) return; 
   let nx = player.x + dx; 
