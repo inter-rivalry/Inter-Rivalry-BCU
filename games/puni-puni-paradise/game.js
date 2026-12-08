@@ -383,7 +383,9 @@ function draw(){
   frame++; requestAnimationFrame(draw);
 }
 
-$('btn-enter-dungeon').onclick = () => { $('panel-floor').classList.add('open'); };
+$('btn-enter-dungeon').onclick = () => { 
+  $('dungeon-frame').style.display = 'block'; 
+};
 updateUI();
 draw();
 })();
