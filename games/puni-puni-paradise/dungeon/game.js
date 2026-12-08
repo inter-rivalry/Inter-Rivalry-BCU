@@ -134,6 +134,7 @@
     const bg=ctx.createRadialGradient(s.w*.5,s.h*.42,20,s.w*.5,s.h*.5,Math.max(s.w,s.h)*.8);
     bg.addColorStop(0,"#41566a");bg.addColorStop(1,"#11172c");ctx.fillStyle=bg;ctx.fillRect(0,0,s.w,s.h);
     cameraOffset();
+    ctx.save(); ctx.scale(ZOOM,ZOOM);
     // Draw in isometric depth order.
     for(let sum=0;sum<SIZE*2;sum++){
       for(let x=0;x<SIZE;x++){
@@ -145,6 +146,7 @@
       }
     }
     drawDecor();
+    ctx.restore();
     // Soft edge vignette.
     const v=ctx.createRadialGradient(s.w/2,s.h/2,Math.min(s.w,s.h)*.2,s.w/2,s.h/2,Math.max(s.w,s.h)*.72);
     v.addColorStop(0,"#00000000");v.addColorStop(1,"#070b1d88");ctx.fillStyle=v;ctx.fillRect(0,0,s.w,s.h);
