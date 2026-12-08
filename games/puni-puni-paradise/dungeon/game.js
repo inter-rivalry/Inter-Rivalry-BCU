@@ -5,9 +5,14 @@
   const $ = id => document.getElementById(id);
   const TILE_W = 180, TILE_H = 96, WALL_H = 58;
   const floors = window.DUNGEON_FLOORS;
-  const SIZE = floors[0].map.length;
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
+  save.collectedBubbles = save.collectedBubbles || [];
+  save.collectedTreasures = save.collectedTreasures || [];
+  save.activatedSwitches = save.activatedSwitches || [];
+  save.visitedFloors = save.visitedFloors || [1];
+  save.playerByFloor = save.playerByFloor || {};
+  save.unlockedFloor = save.unlockedFloor || 1;
   let floorIndex = Math.max(0, Math.min(floors.length-1, (save.currentFloor||1)-1));
   let floor = floors[floorIndex];
   const savedPosition = save.playerByFloor?.[floor.id];
@@ -47,132 +52,125 @@
     ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
     if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
   }
-function drawMapTile(x,y){
- let p=screen(x,y),z=world[y][x],halfW=tileW/2,halfH=tileH/2;
- const gap=1; 
- const diamond=[
-   {x:p.x,y:p.y-halfH+gap},
-   {x:p.x+halfW-gap,y:p.y},
-   {x:p.x,y:p.y+halfH-gap},
-   {x:p.x-halfW+gap,y:p.y}
- ];
- const dirt=z.terrain==='dirt';
+  function polygon(points, fill, stroke=null, lineWidth=1){
+    ctx.beginPath();
+    ctx.moveTo(points[0].x,points[0].y);
+    for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+    ctx.closePath();
+    ctx.fillStyle=fill;ctx.fill();
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lineWidth;ctx.stroke();}
+  }
+  function tileDiamond(p, halfW, halfH, fill, stroke=null){
+    polygon([
+      {x:p.x,y:p.y-halfH},
+      {x:p.x+halfW,y:p.y},
+      {x:p.x,y:p.y+halfH},
+      {x:p.x-halfW,y:p.y}
+    ],fill,stroke,1);
+  }
+  function drawTile(x,y,type){
+    const p=screenPoint(x+.5,y+.5);
+    const halfW=TILE_W/2-1, halfH=TILE_H/2-1;
+    const palette=floor.palette||{};
+    const ground=((x+y)%2===0)?(palette.ground||'#617d68'):(palette.groundAlt||palette.ground||'#6d8b72');
 
- if(dirt){
-   let dy = 12;
-   const sunkenDiamond=[
-     {x:p.x,y:p.y-halfH+gap+dy},
-     {x:p.x+halfW-gap,y:p.y+dy},
-     {x:p.x,y:p.y+halfH-gap+dy},
-     {x:p.x-halfW+gap,y:p.y+dy}
-   ];
+    // Give every tile a small visible side so the map reads as an isometric world.
+    if(type==='#'){
+      const topY=p.y-halfH;
+      const wallTop=palette.wallTop||'#54776b';
+      const wall=palette.wall||'#344d48';
+      const h=WALL_H;
+      polygon([
+        {x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},
+        {x:p.x,y:p.y+halfH+h},{x:p.x-halfW,y:p.y+h}
+      ],wall,'rgba(0,0,0,.18)');
+      polygon([
+        {x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},
+        {x:p.x+halfW,y:p.y+h},{x:p.x,y:p.y+halfH+h}
+      ],wallTop,'rgba(0,0,0,.2)');
+      tileDiamond({x:p.x,y:topY+halfH},halfW,halfH,wallTop,'rgba(255,255,255,.12)');
+      return;
+    }
 
-   polygon([
-     {x:p.x-halfW+gap,y:p.y+dy},
-     {x:p.x,y:p.y+halfH-gap+dy},
-     {x:p.x,y:p.y+halfH-gap},
-     {x:p.x-halfW+gap,y:p.y}
-   ], '#a88652', '#8c6c3d');
+    const depth=10;
+    polygon([
+      {x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},
+      {x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}
+    ],'rgba(18,31,38,.48)');
+    polygon([
+      {x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},
+      {x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}
+    ],'rgba(12,25,34,.58)');
 
-   polygon([
-     {x:p.x,y:p.y+halfH-gap+dy},
-     {x:p.x+halfW-gap,y:p.y+dy},
-     {x:p.x+halfW-gap,y:p.y},
-     {x:p.x,y:p.y+halfH-gap}
-   ], '#8c6c3d', '#73552e');
-
-   polygon(sunkenDiamond, '#d1b078', '#b89556', 1);
-
- } else {
-
-   const depth = 22;
-
-   // Left 3D stone side
-   polygon([
-     {x:p.x-halfW,y:p.y},
-     {x:p.x,y:p.y+halfH},
-     {x:p.x,y:p.y+halfH+depth},
-     {x:p.x-halfW,y:p.y+depth}
-   ], '#3E505C', '#344650');
-
-   // Right 3D stone side
-   polygon([
-     {x:p.x,y:p.y+halfH},
-     {x:p.x+halfW,y:p.y},
-     {x:p.x+halfW,y:p.y+depth},
-     {x:p.x,y:p.y+halfH+depth}
-   ], '#344650', '#2E414B');
-
-   // Alternating blue-grey slate floor
-   const tileColor = ((x+y)%2===0)
-     ? '#4F6671'
-     : '#3E505C';
-
-   polygon(diamond, tileColor, null, 0);
-
-   // Subtle stone highlights
-   ctx.strokeStyle='#6B8790';
-   ctx.lineWidth=1.5;
-   ctx.beginPath();
-   ctx.moveTo(p.x-halfW+4,p.y);
-   ctx.lineTo(p.x,p.y-halfH+2);
-   ctx.lineTo(p.x+halfW-4,p.y);
-   ctx.stroke();
- }
-
- if(z.covered){
-   if(z.kind !== 'empty') drawObject(p, z.kind, x, y);
-   drawBubble(p,z);
-   if(z.popping) drawPopBurst(p,z);
-   return;
- }
+    if(type==='~'){
+      tileDiamond(p,halfW,halfH,palette.water||'#477e91','rgba(190,240,255,.22)');
+      ctx.save();ctx.strokeStyle='rgba(220,250,255,.26)';ctx.lineWidth=2;
+      const wave=Math.sin(performance.now()/650+x*.8+y)*5;
+      ctx.beginPath();ctx.moveTo(p.x-25,p.y-wave);ctx.lineTo(p.x+10,p.y-8-wave);ctx.stroke();
+      ctx.restore();
+    } else if(type==='='){
+      tileDiamond(p,halfW,halfH,'#92734e','#c8a878');
+      ctx.save();ctx.strokeStyle='rgba(54,39,27,.55)';ctx.lineWidth=3;
+      for(let i=-2;i<=2;i++){
+        ctx.beginPath();ctx.moveTo(p.x+i*18-18,p.y-10);ctx.lineTo(p.x+i*18+18,p.y+10);ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      tileDiamond(p,halfW,halfH,ground,'rgba(220,245,220,.12)');
+      ctx.save();ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(p.x-halfW+10,p.y);ctx.lineTo(p.x,p.y-halfH+6);ctx.lineTo(p.x+halfW-10,p.y);ctx.stroke();
+      ctx.restore();
+    }
+  }
   function drawStairs(x,y){
     if(stairsImage.complete && stairsImage.naturalWidth){
       const w=139,h=110;ctx.drawImage(stairsImage,x-w/2,y-h+29,w,h);
     } else {
       ctx.save();ctx.translate(x,y-3);ctx.fillStyle="#d9c49a";
-      for(let i=0;i<5;i++){ctx.fillRect(-48+i*5, -i*12, 96-i*10,12);ctx.fillStyle="#fff0bd";}
+      for(let i=0;i<5;i++){ctx.fillRect(-48+i*5,-i*12,96-i*10,12);ctx.fillStyle="#fff0bd";}
       ctx.restore();
     }
     ctx.fillStyle="#fff0b8";ctx.font="bold 13px system-ui";ctx.textAlign="center";ctx.fillText("NEXT",x,y-74);
   }
   function drawSwitch(x,y){
     ctx.save();ctx.translate(x,y-4);ctx.fillStyle="#b9a3ff";ctx.shadowColor="#b9a3ff";ctx.shadowBlur=12;
-    ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;ctx.strokeStyle="#eee5ff";ctx.lineWidth=2;ctx.stroke();ctx.restore();
   }
-function drawBubble(p, z){
-  const radius = tileW/2 - 35; 
-  let progress = z.popping ? Math.min(1,(performance.now()-z.popAt)/500) : 0;
-  let scaleX = 1, scaleY = 1;
-  if (z.popping) {
-    if (progress < 0.2) { scaleX = 1 + progress * 1.5; scaleY = 1 - progress * 0.5; } 
-    else { scaleX = Math.max(0, 1.3 * (1 - (progress - 0.2) / 0.8)); scaleY = Math.max(0, 0.9 * (1 - (progress - 0.2) / 0.8)); }
+  function drawBubble(p,z={}){
+    const radius=TILE_W/2-35;
+    const progress=z.popping?Math.min(1,(performance.now()-(z.popAt||0))/500):0;
+    let scaleX=1,scaleY=1;
+    if(z.popping){
+      if(progress<.2){scaleX=1+progress*1.5;scaleY=1-progress*.5;}
+      else{scaleX=Math.max(0,1.3*(1-(progress-.2)/.8));scaleY=Math.max(0,.9*(1-(progress-.2)/.8));}
+    }
+    ctx.save();ctx.translate(p.x,p.y-radius*.5-8);ctx.scale(scaleX,scaleY);
+    ctx.beginPath();ctx.arc(0,0,radius,Math.PI,0);ctx.lineTo(radius,radius*.4);
+    ctx.ellipse(0,radius*.4,radius,radius*.4,0,0,Math.PI,false);ctx.lineTo(-radius,0);ctx.closePath();
+    const glassGrad=ctx.createLinearGradient(-radius,-radius,radius,0);
+    glassGrad.addColorStop(0,'rgba(255,255,255,.42)');glassGrad.addColorStop(.5,'rgba(200,255,255,.13)');glassGrad.addColorStop(1,'rgba(150,220,255,.22)');
+    ctx.fillStyle=glassGrad;ctx.fill();ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=3;ctx.stroke();
+    if(!z.popping){
+      ctx.beginPath();ctx.ellipse(-radius*.4,-radius*.5,radius*.25,radius*.15,-.4,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fill();
+      const t=performance.now()*.001;
+      for(let i=0;i<6;i++){
+        const seed=i*12.9898+78.233,n1=Math.sin(seed)*43758.5453,rx1=n1-Math.floor(n1),n2=Math.sin(seed+3.1)*43758.5453,ry1=n2-Math.floor(n2);
+        const gx=(rx1-.5)*radius*1.5,gy=-ry1*radius*.8,tw=.5+.5*Math.sin(t*4+i*1.7),hue=(t*100+i*60)%360;
+        ctx.save();ctx.globalAlpha=.4+tw*.6;ctx.fillStyle=`hsl(${hue},100%,80%)`;ctx.beginPath();ctx.arc(gx,gy,1.5+tw*2,0,Math.PI*2);ctx.fill();ctx.restore();
+      }
+    }
+    ctx.restore();
   }
-  ctx.save(); ctx.translate(p.x, p.y - radius*0.5); ctx.scale(scaleX, scaleY);
-  ctx.beginPath(); ctx.arc(0, 0, radius, Math.PI, 0); ctx.lineTo(radius, radius*0.4); ctx.ellipse(0, radius*0.4, radius, radius*0.4, 0, 0, Math.PI, false); ctx.lineTo(-radius, 0); ctx.closePath();
-  const glassGrad = ctx.createLinearGradient(-radius, -radius, radius, 0);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.4)'); glassGrad.addColorStop(0.5, 'rgba(200, 255, 255, 0.1)'); glassGrad.addColorStop(1, 'rgba(150, 220, 255, 0.2)');
-  ctx.fillStyle = glassGrad; ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 3; ctx.stroke();
-  if (!z.popping) {
-    ctx.beginPath(); ctx.ellipse(-radius*0.4, -radius*0.5, radius*0.25, radius*0.15, -0.4, 0, Math.PI*2); ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill();
-    const t = performance.now() * 0.001;
-    for (let i = 0; i < 6; i++){
-      const seed = i * 12.9898 + 78.233; const n1 = Math.sin(seed) * 43758.5453; const rx1 = n1 - Math.floor(n1); const n2 = Math.sin(seed + 3.1) * 43758.5453; const ry1 = n2 - Math.floor(n2);
-      const gx = (rx1 - 0.5) * radius * 1.5; const gy = -ry1 * radius * 0.8; const tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7); const hue = (t * 100 + i * 60) % 360;
-      ctx.save(); ctx.globalAlpha = 0.4 + tw * 0.6; ctx.fillStyle = `hsl(${hue}, 100%, 80%)`; ctx.beginPath(); ctx.arc(gx, gy, 1.5 + tw * 2, 0, Math.PI*2); ctx.fill(); ctx.restore();
+  function drawPopBurst(p,z){
+    const t=Math.min(1,(performance.now()-(z.popAt||0))/500);if(t>=1)return;
+    const N=30;
+    for(let i=0;i<N;i++){
+      const a=i/N*Math.PI*2,speed=60+(i%5)*18,vx=Math.cos(a)*speed,vy=Math.sin(a)*speed*.6-50;
+      const px=p.x+vx*t,py=p.y-40+vy*t+120*t*t,r=(1-t)*5+1,hue=(i*15+t*300)%360;
+      ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle=`hsl(${hue},100%,75%)`;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.restore();
     }
   }
-  ctx.restore();
-}
-
-function drawPopBurst(p, z){
-  const t = Math.min(1, (performance.now() - z.popAt) / 500); if (t >= 1) return;
-  const N = 30; 
-  for (let i = 0; i < N; i++){
-    const a = (i / N) * Math.PI * 2; const speed = 60 + Math.random() * 100; const vx = Math.cos(a) * speed; const vy = Math.sin(a) * speed * 0.6 - 50; const px = p.x + vx * t; const py = p.y - 40 + vy * t + 120 * t * t; const r = (1 - t) * 5 + 1; const hue = (i * 15 + t * 300) % 360;
-    ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = `hsl(${hue}, 100%, 75%)`; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill(); ctx.restore();
-  }
-}
   function drawTreasure(x,y,id){
     if(collected("treasure",id))return;
     const p=screenPoint(x+.5,y+.5,5);
@@ -217,13 +215,27 @@ function drawPopBurst(p, z){
     const bg=ctx.createRadialGradient(s.w*.5,s.h*.42,20,s.w*.5,s.h*.5,Math.max(s.w,s.h)*.8);
     bg.addColorStop(0,"#41566a");bg.addColorStop(1,"#11172c");ctx.fillStyle=bg;ctx.fillRect(0,0,s.w,s.h);
     cameraOffset();
-    // Draw in isometric depth order.
-    for(let sum=0;sum<SIZE*2;sum++){
-      for(let x=0;x<SIZE;x++){
-        const y=sum-x;if(y<0||y>=SIZE)continue;
-        const type=tileAt(x,y);drawTile(x,y,type);
-        floor.bubbles.forEach(([bx,by],i)=>{if(bx===x&&by===y)drawBubble(bx,by,i);});
-        floor.treasures.forEach(([tx,ty],i)=>{if(tx===x&&ty===y)drawTreasure(tx,ty,i);});
+    // Draw each tile and its objects in isometric depth order.
+    const rows=floor.map.length, cols=floor.map[0]?.length||0;
+    for(let sum=0;sum<rows+cols-1;sum++){
+      for(let x=0;x<cols;x++){
+        const y=sum-x;if(y<0||y>=rows)continue;
+        const type=tileAt(x,y);
+        drawTile(x,y,type);
+        if(type==='S'){
+          const p=screenPoint(x+.5,y+.5,8);drawStairs(p.x,p.y);
+        }
+        if(type==='X'){
+          const p=screenPoint(x+.5,y+.5,12);drawSwitch(p.x,p.y);
+        }
+        floor.bubbles.forEach(([bx,by],i)=>{
+          if(bx===x&&by===y&&!collected("bubble",i)){
+            const p=screenPoint(bx+.5,by+.5,20);drawBubble(p);
+          }
+        });
+        floor.treasures.forEach(([tx,ty],i)=>{
+          if(tx===x&&ty===y)drawTreasure(tx,ty,i);
+        });
         if(player.x===x&&player.y===y)drawPlayer();
       }
     }
