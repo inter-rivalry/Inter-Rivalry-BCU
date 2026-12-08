@@ -116,7 +116,7 @@
     const frame=Math.floor(performance.now()/130)%walkSprites.length;
     const img=player.moving&&walkSprites[frame]?.complete&&walkSprites[frame].naturalWidth?walkSprites[frame]:sprite;
     ctx.save();
-    ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+2,28,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#10152b55";ctx.beginPath();ctx.ellipse(p.x,p.y+22,28,10,0,0,Math.PI*2);ctx.fill();
     if(img.complete&&img.naturalWidth){
       const h=260,w=220;ctx.drawImage(img,p.x-w/2,p.y-h+2,w,h);
     }else{
