@@ -38,7 +38,54 @@
   let walkTimer = null;
   const bubblePops = new Map();
   let camera = { x: 0, y: 0 };
-  let pendingTarget = null; // For auto-walking
+  let pendingTarget = null; 
+
+  // --- ENEMIES ---
+  let enemies = [];
+  let lastEnemyMove = 0;
+
+  function spawnEnemies() {
+    enemies = [];
+    if (floor.id === 2) {
+      // Spawn 5 crystal slimes on Floor 2
+      for(let i=0; i<5; i++) {
+        let ex, ey;
+        do {
+          ex = Math.floor(Math.random() * (floor.map[0].length - 4)) + 2;
+          ey = Math.floor(Math.random() * (floor.map.length - 4)) + 2;
+        } while (floor.map[ey][ex] === "#" || Math.abs(ex - player.x) < 3 || Math.abs(ey - player.y) < 3);
+        enemies.push({ x: ex, y: ey, hp: 3, maxHp: 3, type: "slime" });
+      }
+    }
+  }
+
+  function updateEnemies() {
+    if (enemies.length === 0) return;
+    if (performance.now() - lastEnemyMove < 800) return;
+    lastEnemyMove = performance.now();
+
+    enemies.forEach(e => {
+      // Simple AI: Move towards player
+      if (Math.abs(e.x - player.x) > Math.abs(e.y - player.y)) {
+        if (e.x < player.x && floor.map[e.y][e.x+1] !== "#") e.x++;
+        else if (e.x > player.x && floor.map[e.y][e.x-1] !== "#") e.x--;
+      } else {
+        if (e.y < player.y && floor.map[e.y+1][e.x] !== "#") e.y++;
+        else if (e.y > player.y && floor.map[e.y-1][e.x] !== "#") e.y--;
+      }
+
+      // Check collision with player
+      if (e.x === player.x && e.y === player.y) {
+        mainData.inventory.health -= 10;
+        DungeonSave.writeMain(mainData);
+        showToast("Hit by Slime! -10 HP");
+        updateHud();
+        // Knock player back
+        player.x += (player.x > e.x ? 1 : -1);
+        player.y += (player.y > e.y ? 1 : -1);
+      }
+    });
+  }
 
   // --- IMAGES ---
   const chestImage = new Image(); chestImage.src = "images/chest.png";
@@ -146,6 +193,12 @@
   }
 
   function drawStairs(x, y) {
+    // Only show stairs if no enemies left
+    if (enemies.length > 0) {
+      ctx.fillStyle = "#ff6b6b"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "center";
+      ctx.fillText("Defeat all monsters first!", x, y - 80);
+      return;
+    }
     if (stairsImage.complete && stairsImage.naturalWidth) {
       const w = 120, h = 120;
       ctx.drawImage(stairsImage, x - w / 2, y - h + 30, w, h);
@@ -211,7 +264,6 @@
       ctx.fillStyle = "rgba(255,255,255,.9)";
       ctx.fill();
     }
-
     ctx.restore();
   }
 
@@ -265,6 +317,33 @@
         ctx.fillStyle = type === "flower" ? "#ffd9e8" : type === "mushroom" ? "#f2c4a4" : "#8fc7a1";
         ctx.beginPath(); ctx.ellipse(0, -4, 6, 9, 0, 0, Math.PI * 2); ctx.fill();
       }
+      ctx.restore();
+    });
+  }
+
+  function drawEnemies() {
+    enemies.forEach(e => {
+      const p = screenPoint(e.x + .5, e.y + .5, 5);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      
+      // Draw Slime Body
+      ctx.fillStyle = "#9b59b6"; // Purple
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 20, 15, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
+      
+      // Eyes
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(-6, 0, 4, 0, Math.PI*2); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(-6, 0, 2, 0, Math.PI*2); ctx.arc(6, 0, 2, 0, Math.PI*2); ctx.fill();
+      
+      // HP Bar
+      ctx.fillStyle = "#e74c3c"; ctx.fillRect(-15, -20, 30, 5);
+      ctx.fillStyle = "#2ecc71"; ctx.fillRect(-15, -20, 30 * (e.hp / e.maxHp), 5);
+      
       ctx.restore();
     });
   }
@@ -342,6 +421,7 @@
       }
     }
 
+    drawEnemies();
     drawDecor();
     const v = ctx.createRadialGradient(s.w / 2, s.h / 2, Math.min(s.w, s.h) * .2, s.w / 2, s.h / 2, Math.max(s.w, s.h) * .72);
     v.addColorStop(0, "#00000000");
@@ -405,9 +485,7 @@
 
   function collectAt() {
     floor.bubbles.forEach(([x, y], i) => {
-      if (player.x === x && player.y === y && !collected("bubble", i)) {
-        startBubblePop(i);
-      }
+      if (player.x === x && player.y === y && !collected("bubble", i)) startBubblePop(i);
     });
     floor.treasures.forEach(([x, y], i) => {
       if (player.x === x && player.y === y && !collected("treasure", i)) {
@@ -424,10 +502,12 @@
     });
 
     if (player.x === floor.stairs[0] && player.y === floor.stairs[1]) {
-      const completedId = floor.id;
-      if (!save.completedFloors.includes(completedId)) {
-        save.completedFloors.push(completedId);
+      if (enemies.length > 0) {
+        showToast("Defeat all monsters first!");
+        return;
       }
+      const completedId = floor.id;
+      if (!save.completedFloors.includes(completedId)) save.completedFloors.push(completedId);
       if (completedId < floors.length) {
         save.unlockedFloor = Math.max(Number(save.unlockedFloor) || 1, completedId + 1);
         save.unlockedFloor = Math.min(save.unlockedFloor, floors.length);
@@ -437,41 +517,35 @@
         return;
       } else {
         saveAll();
-        showFloorCard("The dungeon heart stirs", "You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");
+        showFloorCard("The dungeon heart stirs", "You reached the heart of the Forgotten Sprout.");
       }
     }
     saveAll();
     updateHud();
   }
 
-  // --- TAP TO MOVE / TAP TO POP ---
   canvas.addEventListener("pointerdown", e => {
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
-    // 1. Check if clicked a bubble
     for (let i = floor.bubbles.length - 1; i >= 0; i--) {
       const [bx, by] = floor.bubbles[i];
       if (collected("bubble", i) || bubblePops.has(`${floor.id}:${i}`)) continue;
-
       const p = screenPoint(bx + .5, by + .5, 20);
       const r = TILE_W / 2 - 35;
       const cx = p.x;
       const cy = p.y - r * .5 - 8;
-
       const dx = (px - cx) / (r * 1.12);
       const dy = (py - cy) / (r * 1.05);
-
       if (dx * dx + dy * dy <= 1) {
         e.preventDefault();
         startBubblePop(i);
-        pendingTarget = { x: bx, y: by }; // Auto-walk to it
+        pendingTarget = { x: bx, y: by };
         return;
       }
     }
 
-    // 2. Check if clicked a tile to walk
     let best = null, bd = Infinity;
     for(let y=0; y<floor.map.length; y++) {
       for(let x=0; x<floor.map[0].length; x++) {
@@ -482,15 +556,12 @@
     }
 
     if (best && bd < 90) {
-      // If adjacent, just step
       let dx = best.x - player.x;
       let dy = best.y - player.y;
       if (Math.abs(dx) + Math.abs(dy) === 1) {
         move(dx, dy);
       } else {
-        // If far, set pending target
         pendingTarget = { x: best.x, y: best.y };
-        // Step one tile towards it
         if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
         else move(0, Math.sign(dy));
       }
@@ -506,8 +577,7 @@
     const ny = player.y + dy;
 
     if (nx < 0 || ny < 0 || ny >= floor.map.length || nx >= floor.map[0].length) {
-      player.moving = false;
-      return;
+      player.moving = false; return;
     }
 
     const tile = tileAt(nx, ny);
@@ -515,13 +585,12 @@
     if (tile === "O") {
       floor.map[ny] = floor.map[ny].substring(0, nx) + "." + floor.map[ny].substring(nx + 1);
       showToast("Secret passage discovered!");
-      saveAll();
-      return;
+      saveAll(); return;
     }
 
     if (!isWalkable(nx, ny)) {
       player.moving = false;
-      pendingTarget = null; // Stop auto-walk if blocked
+      pendingTarget = null;
       return;
     }
 
@@ -534,15 +603,26 @@
 
     player.dir = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down";
 
+    // Check for combat
+    const enemy = enemies.find(e => e.x === player.x && e.y === player.y);
+    if (enemy) {
+      enemy.hp -= 1;
+      showToast("Hit slime! -1 HP");
+      if (enemy.hp <= 0) {
+        enemies = enemies.filter(e => e !== enemy);
+        DungeonSave.addCrystals(2);
+        showToast("Slime defeated! +2 crystals");
+        updateHud();
+      }
+    }
+
     collectAt();
     saveAll();
 
-    // AUTO WALK CONTINUATION
     if (pendingTarget) {
       if (player.x === pendingTarget.x && player.y === pendingTarget.y) {
-        pendingTarget = null; // Arrived
+        pendingTarget = null; 
       } else {
-        // Take next step towards target
         setTimeout(() => {
           let tdx = pendingTarget.x - player.x;
           let tdy = pendingTarget.y - player.y;
@@ -556,8 +636,7 @@
   function changeFloor(id) {
     id = Number(id);
     if (!Number.isInteger(id) || id < 1 || id > floors.length || id > save.unlockedFloor) {
-      showToast("That floor is still locked!");
-      return false;
+      showToast("That floor is still locked!"); return false;
     }
     const next = floors[id - 1];
     if (!next) return false;
@@ -572,6 +651,7 @@
     player.moving = false;
     save.currentFloor = id;
     save.visitedFloors = [...new Set([...(save.visitedFloors || []), id])];
+    spawnEnemies();
     saveAll();
     updateHud();
     showFloorCard(`Floor ${id}: ${next.name}`, next.subtitle);
@@ -657,6 +737,7 @@
 
   updateHud();
   if (!save.visitedFloors.includes(floor.id)) showFloorCard(`Welcome to ${floor.name}`, floor.subtitle);
+  spawnEnemies();
   saveAll();
   requestAnimationFrame(draw);
 })();
