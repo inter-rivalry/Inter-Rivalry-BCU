@@ -247,16 +247,76 @@ function isStructureAt(nx, ny) {
 }
 
 function popAt(x,y){
-  let z=world[y]?.[x];if(!z||!z.covered||z.popping)return;
-  let dist=Math.abs(x-player.x)+Math.abs(y-player.y);if(dist>2){toast('Explore a little closer first!');return}
-  z.popping=true;z.popAt=performance.now(); screenShake = 4;
-  if(soundOn){ try{ let ctxS = new (window.AudioContext||window.webkitAudioContext)(); let o=ctxS.createOscillator(),g=ctxS.createGain(); o.type='sine'; o.frequency.setValueAtTime(800, ctxS.currentTime); o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15); g.gain.setValueAtTime(0.2, ctxS.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2); o.connect(g); g.connect(ctxS.destination); o.start(); o.stop(ctxS.currentTime+0.21); }catch(e){} }
+  let z=world[y]?.[x];
+  if(!z||!z.covered||z.popping)return;
+
+  let dist=Math.abs(x-player.x)+Math.abs(y-player.y);
+  if(dist>2){
+    toast('Explore a little closer first!');
+    return;
+  }
+
+  // Remember the direction the character is facing.
+  const facing = player.dir;
+
+  z.popping=true;
+  z.popAt=performance.now();
+  screenShake = 4;
+
+  if(soundOn){
+    try{
+      let ctxS = new (window.AudioContext||window.webkitAudioContext)();
+      let o=ctxS.createOscillator(),g=ctxS.createGain();
+      o.type='sine';
+      o.frequency.setValueAtTime(800, ctxS.currentTime);
+      o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15);
+      g.gain.setValueAtTime(0.2, ctxS.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2);
+      o.connect(g);
+      g.connect(ctxS.destination);
+      o.start();
+      o.stop(ctxS.currentTime+0.21);
+    }catch(e){}
+  }
+
   setTimeout(()=>{
     if(!z.popping)return;
-    const foundKind=z.kind; z.covered=false;z.popping=false;
-    const rewards={tree:['wood',2,'Wood'],logs:['wood',2,'Wood'],rock:['stone',1,'Stone'],fruit:['fruit',1,'Fruit'],crystal:['crystal',1,'Crystal']};
-    if(rewards[foundKind]){ let [k,n,label]=rewards[foundKind]; data.inventory[k]+=n; toast('✦ +'+n+' '+label); } else if (foundKind === 'empty') { toast('Nothing...'); }
-    z.kind='empty'; updateUI(); saveData();
+
+    const foundKind=z.kind;
+    z.covered=false;
+    z.popping=false;
+
+    const rewards={
+      tree:['wood',2,'Wood'],
+      logs:['wood',2,'Wood'],
+      rock:['stone',1,'Stone'],
+      fruit:['fruit',1,'Fruit'],
+      crystal:['crystal',1,'Crystal']
+    };
+
+    if(rewards[foundKind]){
+      let [k,n,label]=rewards[foundKind];
+      data.inventory[k]+=n;
+      toast('✦ +'+n+' '+label);
+    } else if(foundKind==='empty'){
+      toast('Nothing...');
+    }
+
+    z.kind='empty';
+    updateUI();
+    saveData();
+
+    // Automatically move one tile in the original facing direction.
+    const directions={
+      up:[0,-1],
+      down:[0,1],
+      left:[-1,0],
+      right:[1,0]
+    };
+
+    const [dx,dy]=directions[facing] || directions.down;
+    move(dx,dy);
+
   },500);
 }
 
