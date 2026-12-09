@@ -25,37 +25,79 @@
     };
   };
 
-  window.DUNGEON_FLOORS = [
-    makeFloor(1,"Mossy Entrance","The first whisper beneath the island",{
-      ground:"#617d68",groundAlt:"#6d8b72",wall:"#344d48",wallTop:"#54776b",water:"#477e91",accent:"#b6f3d2"
-    },"Navigate the labyrinth. Find the secret rooms. Reach the stairs.",{
-      start:[2,2], stairs:[22,22],
-      // Full 25x25 Maze Walls
-      walls:[
-        ...Array.from({length:22},(_,i)=>[4,i+1]), 
-        ...Array.from({length:22},(_,i)=>[7,i+1]), 
-        ...Array.from({length:22},(_,i)=>[10,i+1]), 
-        ...Array.from({length:22},(_,i)=>[13,i+1]), 
-        ...Array.from({length:22},(_,i)=>[16,i+1]), 
-        ...Array.from({length:22},(_,i)=>[19,i+1]), 
-        ...Array.from({length:22},(_,i)=>[22,i+1])
-      ],
-      // Secret walls hidden in the maze
-      secrets:[[4,12], [10,12], [16,12], [22,12]],
+  // --- PROCEDURAL MAZE GENERATOR FOR FLOOR 1 ---
+  function generateMazeFloor1() {
+    const map = Array.from({length: SIZE}, () => Array(SIZE).fill("#"));
+    
+    // Recursive backtracker
+    function carve(x, y) {
+      map[y][x] = ".";
+      const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
+      dirs.sort(() => Math.random() - 0.5); // Randomize direction
       
-      // Bubbles scattered throughout the maze paths
-      bubbles:[
-        [2,3],[3,3],[2,5],[3,5],[2,7],[3,7],[2,9],[3,9],[2,11],[3,11],[2,13],[3,13],[2,15],[3,15],[2,17],[3,17],[2,19],[3,19],[2,21],[3,21],
-        [5,2],[6,2],[5,4],[6,4],[5,6],[6,6],[5,8],[6,8],[5,10],[6,10],[5,12],[6,12],[5,14],[6,14],[5,16],[6,16],[5,18],[6,18],[5,20],[6,20],
-        [8,3],[9,3],[8,5],[9,5],[8,7],[9,7],[8,9],[9,9],[8,11],[9,11],[8,13],[9,13],[8,15],[9,15],[8,17],[9,17],[8,19],[9,19],[8,21],[9,21],
-        [11,2],[12,2],[11,4],[12,4],[11,6],[12,6],[11,8],[12,8],[11,10],[12,10],[11,12],[12,12],[11,14],[12,14],[11,16],[12,16],[11,18],[12,18],[11,20],[12,20],
-        [14,3],[15,3],[14,5],[15,5],[14,7],[15,7],[14,9],[15,9],[14,11],[15,11],[14,13],[15,13],[14,15],[15,15],[14,17],[15,17],[14,19],[15,19],[14,21],[15,21],
-        [17,2],[18,2],[17,4],[18,4],[17,6],[18,6],[17,8],[18,8],[17,10],[18,10],[17,12],[18,12],[17,14],[18,14],[17,16],[18,16],[17,18],[18,18],[17,20],[18,20],
-        [20,3],[21,3],[20,5],[21,5],[20,7],[21,7],[20,9],[21,9],[20,11],[21,11],[20,13],[21,13],[20,15],[21,15],[20,17],[21,17],[20,19],[21,19],[20,21],[21,21]
-      ],
-      treasures:[[3,10], [9,10], [15,10], [21,10]],
-      decor:[[2,2,"fern"],[22,22,"flower"]]
-    }),
+      for (let [dx,dy] of dirs) {
+        const nx = x+dx, ny = y+dy;
+        if (nx > 0 && ny > 0 && nx < SIZE-1 && ny < SIZE-1 && map[ny][nx] === "#") {
+          map[y+dy/2][x+dx/2] = ".";
+          carve(nx, ny);
+        }
+      }
+    }
+    carve(2, 2); // Start carving from (2,2)
+
+    // Add some random loops so it's not a perfect tree, but still a maze
+    for(let i=0; i<15; i++) {
+      let rx = Math.floor(Math.random()*(SIZE-4))+2;
+      let ry = Math.floor(Math.random()*(SIZE-4))+2;
+      if(map[ry][rx] === "#") {
+        if (map[ry][rx-1] === "." && map[ry][rx+1] === ".") map[ry][rx] = ".";
+        else if (map[ry-1][rx] === "." && map[ry+1][rx] === ".") map[ry][rx] = ".";
+      }
+    }
+
+    // Clear a path for the stairs
+    map[22][22] = "S"; map[21][22] = "."; map[22][21] = ".";
+
+    const wallsList = [];
+    const bubblesList = [];
+    const treasuresList = [];
+    
+    for(let y=1; y<SIZE-1; y++) {
+      for(let x=1; x<SIZE-1; x++) {
+        if(map[y][x] === "#") {
+          wallsList.push([x,y]);
+        } else if (map[y][x] === ".") {
+          // Add bubbles randomly in open paths
+          if (Math.random() < 0.15) bubblesList.push([x,y]);
+          // Add a few treasures
+          if (Math.random() < 0.02) treasuresList.push([x,y]);
+        }
+      }
+    }
+    
+    // Add secret walls randomly
+    const secrets = [];
+    for(let i=0; i<5; i++) {
+      let sx = Math.floor(Math.random()*(SIZE-4))+2;
+      let sy = Math.floor(Math.random()*(SIZE-4))+2;
+      if (map[sy][sx] === "#") { secrets.push([sx, sy]); map[sy][sx] = "O"; }
+    }
+
+    return {
+      id: 1, name: "Mossy Labyrinth", subtitle: "The first whisper beneath the island",
+      palette: { ground:"#617d68",groundAlt:"#6d8b72",wall:"#344d48",wallTop:"#54776b",water:"#477e91",accent:"#b6f3d2" },
+      description: "Navigate the labyrinth. Find the secret rooms. Reach the stairs.",
+      map: map.map(row=>row.join("")),
+      start: [2,2], stairs: [22,22],
+      bubbles: bubblesList,
+      treasures: treasuresList,
+      switches: [],
+      decor: [[2,5,"fern"],[10,3,"flower"]]
+    };
+  }
+
+  window.DUNGEON_FLOORS = [
+    generateMazeFloor1(),
     makeFloor(2,"Crystal Garden","A quiet garden glowing from within",{
       ground:"#526e75",groundAlt:"#60818a",wall:"#304b59",wallTop:"#527b83",water:"#3c8da5",accent:"#9af6ff"
     },"Follow the crystal trail and find the garden's hidden cache.",{
