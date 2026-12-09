@@ -35,11 +35,12 @@
   };
 
   let target = null, lastTime = 0, toastTimer = 0, moveCooldown = -1000;
+  let walkTimer = null;
   const bubblePops = new Map();
   let camera = { x: 0, y: 0 };
-  let walkTimer = null; // NEW: For fixing the animation bug
+  let pendingTarget = null; // For auto-walking
 
-  // --- DUNGEON IMAGES ---
+  // --- IMAGES ---
   const chestImage = new Image(); chestImage.src = "images/chest.png";
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
@@ -114,70 +115,28 @@
     ], fill, stroke, 1);
   }
 
- 
-  
-      function drawTile(x, y, type) {
+  function drawTile(x, y, type) {
     const p = screenPoint(x + .5, y + .5);
-    const halfW = TILE_W / 2 - 1;
-    const halfH = TILE_H / 2 - 1;
+    const halfW = TILE_W / 2 - 1, halfH = TILE_H / 2 - 1;
     const palette = floor.palette || {};
-    const ground = ((x + y) % 2 === 0)
-      ? (palette.ground || "#617d68")
-      : (palette.groundAlt || palette.ground || "#6d8b72");
+    const ground = ((x + y) % 2 === 0) ? (palette.ground || "#617d68") : (palette.groundAlt || palette.ground || "#6d8b72");
 
     if (type === "#" || type === "O") {
-      // Height of the walls
-      const h = 80; 
-      
-      // LEFT SIDE (going UP)
-      polygon([
-        { x: p.x - halfW, y: p.y }, 
-        { x: p.x, y: p.y + halfH }, 
-        { x: p.x, y: p.y + halfH - h }, 
-        { x: p.x - halfW, y: p.y - h }
-      ], '#4a4e69', '#22223b');
-      
-      // RIGHT SIDE (going UP)
-      polygon([
-        { x: p.x, y: p.y + halfH }, 
-        { x: p.x + halfW, y: p.y }, 
-        { x: p.x + halfW, y: p.y - h }, 
-        { x: p.x, y: p.y + halfH - h }
-      ], '#3a3e59', '#1a1a2b');
-      
-      // TOP FACE (flat square on top)
-      tileDiamond({ x: p.x, y: p.y - h }, halfW, halfH, '#6a6e89', '#22223b');
-      
+      const depth = 80; 
+      polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH - depth }, { x: p.x - halfW, y: p.y - depth }], "#4a4e69", "#22223b");
+      polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y - depth }, { x: p.x, y: p.y + halfH - depth }], "#3a3e59", "#1a1a2b");
+      tileDiamond({ x: p.x, y: p.y - depth }, halfW, halfH, "#6a6e89", "#22223b");
       return;
     }
 
-    // GROUND TILES
     const depth = 22;
-    polygon([
-      { x: p.x - halfW, y: p.y }, 
-      { x: p.x, y: p.y + halfH }, 
-      { x: p.x, y: p.y + halfH + depth }, 
-      { x: p.x - halfW, y: p.y + depth }
-    ], "#6b9e46", "#588537");
-    
-    polygon([
-      { x: p.x, y: p.y + halfH }, 
-      { x: p.x + halfW, y: p.y }, 
-      { x: p.x + halfW, y: p.y + depth }, 
-      { x: p.x, y: p.y + halfH + depth }
-    ], "#538236", "#416b28");
-    
+    polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#6b9e46", "#588537");
+    polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#538236", "#416b28");
     tileDiamond(p, halfW, halfH, ground, "rgba(0,0,0,0.1)");
 
-    ctx.strokeStyle = "#9ee076";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(p.x - halfW + 6, p.y + 2);
-    ctx.lineTo(p.x - 25, p.y + halfH - 4);
-    ctx.lineTo(p.x, p.y + halfH - 2);
-    ctx.lineTo(p.x + 25, p.y + halfH - 4);
-    ctx.lineTo(p.x + halfW - 6, p.y + 2);
-    ctx.stroke();
+    ctx.strokeStyle = "#9ee076"; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(p.x - halfW + 6, p.y + 2); ctx.lineTo(p.x - 25, p.y + halfH - 4);
+    ctx.lineTo(p.x, p.y + halfH - 2); ctx.lineTo(p.x + 25, p.y + halfH - 4); ctx.lineTo(p.x + halfW - 6, p.y + 2); ctx.stroke();
 
     if (type === "~") {
       tileDiamond(p, halfW, halfH, palette.water || "#477e91", "rgba(190,240,255,.22)");
@@ -218,7 +177,6 @@
     ctx.translate(p.x, p.y - radius * .5 - 8);
     ctx.scale(scaleX, scaleY);
 
-    // Glass Dome
     ctx.beginPath();
     ctx.arc(0, 0, radius, Math.PI, 0);
     ctx.lineTo(radius, radius * .4);
@@ -233,7 +191,6 @@
     ctx.fillStyle = glassGrad;
     ctx.fill();
 
-    // Diamond INSIDE
     if (diamondImage.complete && diamondImage.naturalWidth) {
       const diamondSize = radius * 0.9;
       ctx.save();
@@ -261,19 +218,16 @@
   function drawPopBurst(p, z) {
     const t = Math.min(1, (performance.now() - (z.popAt || 0)) / 500);
     if (t >= 1) return;
-
     const N = 30;
     for (let i = 0; i < N; i++) {
       const a = i / N * Math.PI * 2;
       const speed = 60 + (i % 5) * 18;
       const vx = Math.cos(a) * speed;
       const vy = Math.sin(a) * speed * .6 - 50;
-
       const px = p.x + vx * t;
       const py = p.y - 40 + vy * t + 120 * t * t;
       const r = (1 - t) * 5 + 1;
       const hue = (i * 15 + t * 300) % 360;
-
       ctx.save();
       ctx.globalAlpha = 1 - t;
       ctx.fillStyle = `hsl(${hue},100%,75%)`;
@@ -286,25 +240,17 @@
 
   function drawTreasure(x, y, id) {
     if (collected("treasure", id)) return;
-
     const p = screenPoint(x + .5, y + .5, 5);
     ctx.save();
     ctx.translate(p.x, p.y);
-
     if (chestImage.complete && chestImage.naturalWidth) {
       const w = 80, h = 80;
       ctx.drawImage(chestImage, -w / 2, -h + 20, w, h);
     } else {
-      ctx.fillStyle = "#b97845";
-      ctx.strokeStyle = "#ffe5a2";
-      ctx.lineWidth = 2;
-      ctx.fillRect(-24, -25, 48, 35);
-      ctx.fillStyle = "#e8b65e";
-      ctx.fillRect(-26, -36, 52, 14);
-      ctx.fillStyle = "#fff0a8";
-      ctx.fillRect(-4, -22, 8, 13);
+      ctx.fillStyle = "#b97845"; ctx.strokeStyle = "#ffe5a2"; ctx.lineWidth = 2;
+      ctx.fillRect(-24, -25, 48, 35); ctx.fillStyle = "#e8b65e"; ctx.fillRect(-26, -36, 52, 14);
+      ctx.fillStyle = "#fff0a8"; ctx.fillRect(-4, -22, 8, 13);
     }
-
     ctx.restore();
   }
 
@@ -313,18 +259,12 @@
       const p = screenPoint(x + .5, y + .5, 3);
       ctx.save();
       ctx.translate(p.x, p.y);
-
       if (type === "crystal") {
-        if (diamondImage.complete && diamondImage.naturalWidth) {
-          ctx.drawImage(diamondImage, -20, -30, 40, 40);
-        }
+        if (diamondImage.complete && diamondImage.naturalWidth) ctx.drawImage(diamondImage, -20, -30, 40, 40);
       } else {
         ctx.fillStyle = type === "flower" ? "#ffd9e8" : type === "mushroom" ? "#f2c4a4" : "#8fc7a1";
-        ctx.beginPath();
-        ctx.ellipse(0, -4, 6, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, -4, 6, 9, 0, 0, Math.PI * 2); ctx.fill();
       }
-
       ctx.restore();
     });
   }
@@ -332,63 +272,37 @@
   function drawPlayer() {
     const p = screenPoint(player.x + .5, player.y + .5, 0);
     let img = sprite;
-
     if (player.moving) {
       const frame = Math.floor(performance.now() / 130) % walkSprites.length;
-      if (walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) {
-        img = walkSprites[frame];
-      }
+      if (walkSprites[frame]?.complete && walkSprites[frame].naturalWidth) img = walkSprites[frame];
     }
-
     ctx.save();
     ctx.fillStyle = "#10152b55";
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 22, 28, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-
     if (img.complete && img.naturalWidth) {
       const h = 260, w = 220;
       ctx.drawImage(img, p.x - w / 2, p.y - h + 2, w, h);
     } else {
-      ctx.fillStyle = "#f3c7b8";
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 62, 20, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = characterId === "luna" ? "#e875aa" : "#5d9be9";
-      ctx.beginPath();
-      ctx.roundRect(p.x - 19, p.y - 48, 38, 54, 12);
-      ctx.fill();
-
-      ctx.fillStyle = "#f3c7b8";
-      ctx.fillRect(p.x - 25, p.y - 34, 9, 30);
-      ctx.fillRect(p.x + 16, p.y - 34, 9, 30);
-
-      ctx.fillStyle = "#29314b";
-      ctx.fillRect(p.x - 14, p.y + 4, 12, 18);
-      ctx.fillRect(p.x + 2, p.y + 4, 12, 18);
+      ctx.fillStyle = "#f3c7b8"; ctx.beginPath(); ctx.arc(p.x, p.y - 62, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = characterId === "luna" ? "#e875aa" : "#5d9be9"; ctx.beginPath(); ctx.roundRect(p.x - 19, p.y - 48, 38, 54, 12); ctx.fill();
+      ctx.fillStyle = "#f3c7b8"; ctx.fillRect(p.x - 25, p.y - 34, 9, 30); ctx.fillRect(p.x + 16, p.y - 34, 9, 30);
+      ctx.fillStyle = "#29314b"; ctx.fillRect(p.x - 14, p.y + 4, 12, 18); ctx.fillRect(p.x + 2, p.y + 4, 12, 18);
     }
-
     ctx.restore();
   }
 
   function draw() {
     const s = worldSize();
     ctx.clearRect(0, 0, s.w, s.h);
-
-    const bg = ctx.createRadialGradient(
-      s.w * .5, s.h * .42, 20,
-      s.w * .5, s.h * .5,
-      Math.max(s.w, s.h) * .8
-    );
-
+    const bg = ctx.createRadialGradient(s.w * .5, s.h * .42, 20, s.w * .5, s.h * .5, Math.max(s.w, s.h) * .8);
     bg.addColorStop(0, "#41566a");
     bg.addColorStop(1, "#11172c");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, s.w, s.h);
 
     cameraOffset();
-
     const rows = floor.map.length;
     const cols = floor.map[0]?.length || 0;
 
@@ -396,7 +310,6 @@
       for (let x = 0; x < cols; x++) {
         const y = sum - x;
         if (y < 0 || y >= rows) continue;
-
         const type = tileAt(x, y);
         drawTile(x, y, type);
 
@@ -404,7 +317,6 @@
           const p = screenPoint(x + .5, y + .5, 8);
           drawStairs(p.x, p.y);
         }
-
         if (type === "X") {
           const p = screenPoint(x + .5, y + .5, 12);
           drawSwitch(p.x, p.y);
@@ -414,18 +326,10 @@
           if (bx === x && by === y && !collected("bubble", i)) {
             const p = screenPoint(bx + .5, by + .5, 20);
             const pop = bubblePops.get(`${floor.id}:${i}`);
-
             drawBubble(p, pop || {});
-
             if (pop) {
-              drawPopBurst(
-                { x: p.x, y: p.y - (TILE_W / 2 - 35) * .5 - 8 },
-                pop
-              );
-
-              if (performance.now() - (pop.popAt || 0) >= 500) {
-                finishBubblePop(i, floor.id);
-              }
+              drawPopBurst({ x: p.x, y: p.y - (TILE_W / 2 - 35) * .5 - 8 }, pop);
+              if (performance.now() - (pop.popAt || 0) >= 500) finishBubblePop(i, floor.id);
             }
           }
         });
@@ -434,24 +338,16 @@
           if (tx === x && ty === y) drawTreasure(tx, ty, i);
         });
 
-        if (player.x === x && player.y === y) {
-          drawPlayer();
-        }
+        if (player.x === x && player.y === y) drawPlayer();
       }
     }
 
     drawDecor();
-
-    const v = ctx.createRadialGradient(
-      s.w / 2, s.h / 2, Math.min(s.w, s.h) * .2,
-      s.w / 2, s.h / 2, Math.max(s.w, s.h) * .72
-    );
-
+    const v = ctx.createRadialGradient(s.w / 2, s.h / 2, Math.min(s.w, s.h) * .2, s.w / 2, s.h / 2, Math.max(s.w, s.h) * .72);
     v.addColorStop(0, "#00000000");
     v.addColorStop(1, "#070b1d88");
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, s.w, s.h);
-
     requestAnimationFrame(draw);
   }
 
@@ -513,7 +409,6 @@
         startBubblePop(i);
       }
     });
-
     floor.treasures.forEach(([x, y], i) => {
       if (player.x === x && player.y === y && !collected("treasure", i)) {
         save.collectedTreasures.push(keyFor("treasure", i));
@@ -521,7 +416,6 @@
         showToast("Hidden treasure found! +15 crystals");
       }
     });
-
     floor.switches.forEach(([x, y], i) => {
       if (player.x === x && player.y === y && !save.activatedSwitches.includes(keyFor("switch", i))) {
         save.activatedSwitches.push(keyFor("switch", i));
@@ -546,16 +440,17 @@
         showFloorCard("The dungeon heart stirs", "You reached the heart of the Forgotten Sprout. More of its mystery will unfold in a future update.");
       }
     }
-
     saveAll();
     updateHud();
   }
 
+  // --- TAP TO MOVE / TAP TO POP ---
   canvas.addEventListener("pointerdown", e => {
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
+    // 1. Check if clicked a bubble
     for (let i = floor.bubbles.length - 1; i >= 0; i--) {
       const [bx, by] = floor.bubbles[i];
       if (collected("bubble", i) || bubblePops.has(`${floor.id}:${i}`)) continue;
@@ -571,7 +466,33 @@
       if (dx * dx + dy * dy <= 1) {
         e.preventDefault();
         startBubblePop(i);
+        pendingTarget = { x: bx, y: by }; // Auto-walk to it
         return;
+      }
+    }
+
+    // 2. Check if clicked a tile to walk
+    let best = null, bd = Infinity;
+    for(let y=0; y<floor.map.length; y++) {
+      for(let x=0; x<floor.map[0].length; x++) {
+        let p = screenPoint(x, y);
+        let d = Math.hypot(px - p.x, py - p.y);
+        if (d < bd) { bd = d; best = {x, y}; }
+      }
+    }
+
+    if (best && bd < 90) {
+      // If adjacent, just step
+      let dx = best.x - player.x;
+      let dy = best.y - player.y;
+      if (Math.abs(dx) + Math.abs(dy) === 1) {
+        move(dx, dy);
+      } else {
+        // If far, set pending target
+        pendingTarget = { x: best.x, y: best.y };
+        // Step one tile towards it
+        if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0);
+        else move(0, Math.sign(dy));
       }
     }
   }, { passive: false });
@@ -600,6 +521,7 @@
 
     if (!isWalkable(nx, ny)) {
       player.moving = false;
+      pendingTarget = null; // Stop auto-walk if blocked
       return;
     }
 
@@ -607,7 +529,6 @@
     player.y = ny;
     player.moving = true;
     
-    // FIX: Reset the walking animation after a short delay
     clearTimeout(walkTimer);
     walkTimer = setTimeout(() => { player.moving = false; }, 150);
 
@@ -615,6 +536,21 @@
 
     collectAt();
     saveAll();
+
+    // AUTO WALK CONTINUATION
+    if (pendingTarget) {
+      if (player.x === pendingTarget.x && player.y === pendingTarget.y) {
+        pendingTarget = null; // Arrived
+      } else {
+        // Take next step towards target
+        setTimeout(() => {
+          let tdx = pendingTarget.x - player.x;
+          let tdy = pendingTarget.y - player.y;
+          if (Math.abs(tdx) > Math.abs(tdy)) move(Math.sign(tdx), 0);
+          else move(0, Math.sign(tdy));
+        }, 100);
+      }
+    }
   }
 
   function changeFloor(id) {
@@ -623,24 +559,19 @@
       showToast("That floor is still locked!");
       return false;
     }
-
     const next = floors[id - 1];
     if (!next) return false;
 
     save.playerByFloor = save.playerByFloor || {};
     save.playerByFloor[floor.id] = { x: player.x, y: player.y };
-
     floorIndex = id - 1;
     floor = next;
-
     const pos = save.playerByFloor[id];
     player.x = pos?.x ?? next.start[0];
     player.y = pos?.y ?? next.start[1];
     player.moving = false;
-
     save.currentFloor = id;
     save.visitedFloors = [...new Set([...(save.visitedFloors || []), id])];
-
     saveAll();
     updateHud();
     showFloorCard(`Floor ${id}: ${next.name}`, next.subtitle);
@@ -653,19 +584,14 @@
     $("floor-card").hidden = false;
   }
 
-  $("card-close").addEventListener("click", () => {
-    $("floor-card").hidden = true;
-  });
+  $("card-close").addEventListener("click", () => { $("floor-card").hidden = true; });
 
   $("exit-button").addEventListener("click", () => {
     saveAll();
     try {
       if (window.parent && window.parent !== window) {
         const frame = window.parent.document.getElementById("dungeon-frame");
-        if (frame) {
-          frame.style.display = "none";
-          return;
-        }
+        if (frame) { frame.style.display = "none"; return; }
       }
     } catch (e) {}
     window.location.href = "../index.html";
@@ -690,9 +616,7 @@
       clearInterval(repeat);
       repeat = setInterval(() => move(...dirs[button.dataset.dir]), 145);
     };
-
     const stop = () => { clearInterval(repeat); repeat = null; };
-
     button.addEventListener("pointerdown", start);
     button.addEventListener("pointerup", stop);
     button.addEventListener("pointercancel", stop);
@@ -707,25 +631,15 @@
   $("btn-back-floor").addEventListener("click", () => {
     const list = $("floor-menu-list");
     list.innerHTML = "";
-
     const unlocked = Math.max(1, Math.min(floors.length, Number(save.unlockedFloor) || 1));
-
     for (let floorNum = 1; floorNum <= unlocked; floorNum++) {
       const floorData = floors[floorNum - 1];
       if (!floorData) continue;
-
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = `Floor ${floorNum}: ${floorData.name}` + (floor.id === floorNum ? " (Current)" : "");
-      
-      // Bigger button styling
       btn.style.cssText = "border:2px solid #fff; padding:15px; border-radius:12px; background:#2c3e50; color:#fff; font-weight:bold; cursor:pointer; width:100%; text-align:left; margin-bottom:8px; font-size:16px;";
-
-      if (floor.id === floorNum) {
-        btn.style.background = "#8d78d2";
-        btn.style.borderColor = "#ff9cce";
-      }
-
+      if (floor.id === floorNum) { btn.style.background = "#8d78d2"; btn.style.borderColor = "#ff9cce"; }
       btn.addEventListener("click", () => {
         if (floor.id !== floorNum) {
           const changed = changeFloor(floorNum);
@@ -733,20 +647,13 @@
         }
         $("floor-menu").hidden = true;
       });
-
       list.appendChild(btn);
     }
-
     $("floor-menu").hidden = false;
   });
 
-  $("close-floor-menu").addEventListener("click", () => {
-    $("floor-menu").hidden = true;
-  });
-
-  $("floor-menu").addEventListener("click", e => {
-    if (e.target === $("floor-menu")) $("floor-menu").hidden = true;
-  });
+  $("close-floor-menu").addEventListener("click", () => { $("floor-menu").hidden = true; });
+  $("floor-menu").addEventListener("click", e => { if (e.target === $("floor-menu")) $("floor-menu").hidden = true; });
 
   updateHud();
   if (!save.visitedFloors.includes(floor.id)) showFloorCard(`Welcome to ${floor.name}`, floor.subtitle);
