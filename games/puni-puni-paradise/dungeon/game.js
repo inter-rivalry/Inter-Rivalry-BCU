@@ -114,74 +114,70 @@
     ], fill, stroke, 1);
   }
 
-  function drawTile(x, y, type) {
+ 
+  
+      function drawTile(x, y, type) {
     const p = screenPoint(x + .5, y + .5);
-    const halfW = TILE_W / 2 - 1, halfH = TILE_H / 2 - 1;
+    const halfW = TILE_W / 2 - 1;
+    const halfH = TILE_H / 2 - 1;
     const palette = floor.palette || {};
-    const ground = ((x + y) % 2 === 0) ? (palette.ground || "#617d68") : (palette.groundAlt || palette.ground || "#6d8b72");
+    const ground = ((x + y) % 2 === 0)
+      ? (palette.ground || "#617d68")
+      : (palette.groundAlt || palette.ground || "#6d8b72");
 
+    if (type === "#" || type === "O") {
+      // Height of the walls
+      const h = 80; 
       
-    
-    const depth = 22;
-    polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#6b9e46", "#588537");
-    polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#538236", "#416b28");
-    tileDiamond(p, halfW, halfH, ground, "rgba(0,0,0,0.1)");
-
-    ctx.s    if(type==='#' || type === 'O'){
-      // How high the wall goes up
-      const heightUp = 100; 
-      // How thick the base is (going down)
-      const depthDown = 15; 
-      
-      // 1. Left side of the wall (going UP)
+      // LEFT SIDE (going UP)
       polygon([
-        {x:p.x-halfW, y:p.y}, 
-        {x:p.x, y:p.y+halfH}, 
-        {x:p.x, y:p.y+halfH-heightUp}, 
-        {x:p.x-halfW, y:p.y-heightUp}
+        { x: p.x - halfW, y: p.y }, 
+        { x: p.x, y: p.y + halfH }, 
+        { x: p.x, y: p.y + halfH - h }, 
+        { x: p.x - halfW, y: p.y - h }
       ], '#4a4e69', '#22223b');
       
-      // 2. Right side of the wall (going UP)
+      // RIGHT SIDE (going UP)
       polygon([
-        {x:p.x, y:p.y+halfH}, 
-        {x:p.x+halfW, y:p.y}, 
-        {x:p.x+halfW, y:p.y-heightUp}, 
-        {x:p.x, y:p.y+halfH-heightUp}
+        { x: p.x, y: p.y + halfH }, 
+        { x: p.x + halfW, y: p.y }, 
+        { x: p.x + halfW, y: p.y - h }, 
+        { x: p.x, y: p.y + halfH - h }
       ], '#3a3e59', '#1a1a2b');
-
-      // 3. The thick base sitting on the floor (going DOWN slightly)
-      polygon([
-        {x:p.x-halfW, y:p.y-heightUp}, 
-        {x:p.x, y:p.y+halfH-heightUp}, 
-        {x:p.x, y:p.y+halfH-heightUp+depthDown}, 
-        {x:p.x-halfW, y:p.y-heightUp+depthDown}
-      ], '#3a3e59', '#1a1a2b');
-
-      polygon([
-        {x:p.x, y:p.y+halfH-heightUp}, 
-        {x:p.x+halfW, y:p.y-heightUp}, 
-        {x:p.x+halfW, y:p.y-heightUp+depthDown}, 
-        {x:p.x, y:p.y+halfH-heightUp+depthDown}
-      ], '#2a2e49', '#1a1a2b');
       
-      // 4. Top face of the wall (the flat square on top)
-      tileDiamond({x:p.x, y:p.y-heightUp}, halfW, halfH, '#6a6e89', '#22223b');
-      
-      // 5. Highlight the top edge so it pops
-      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p.x-halfW, p.y-heightUp);
-      ctx.lineTo(p.x, p.y-halfH-heightUp);
-      ctx.lineTo(p.x+halfW, p.y-heightUp);
-      ctx.stroke();
+      // TOP FACE (flat square on top)
+      tileDiamond({ x: p.x, y: p.y - h }, halfW, halfH, '#6a6e89', '#22223b');
       
       return;
     }
+
+    // GROUND TILES
+    const depth = 22;
+    polygon([
+      { x: p.x - halfW, y: p.y }, 
+      { x: p.x, y: p.y + halfH }, 
+      { x: p.x, y: p.y + halfH + depth }, 
+      { x: p.x - halfW, y: p.y + depth }
+    ], "#6b9e46", "#588537");
     
-    trokeStyle = "#9ee076"; ctx.lineWidth = 3; ctx.beginPath();
-    ctx.moveTo(p.x - halfW + 6, p.y + 2); ctx.lineTo(p.x - 25, p.y + halfH - 4);
-    ctx.lineTo(p.x, p.y + halfH - 2); ctx.lineTo(p.x + 25, p.y + halfH - 4); ctx.lineTo(p.x + halfW - 6, p.y + 2); ctx.stroke();
+    polygon([
+      { x: p.x, y: p.y + halfH }, 
+      { x: p.x + halfW, y: p.y }, 
+      { x: p.x + halfW, y: p.y + depth }, 
+      { x: p.x, y: p.y + halfH + depth }
+    ], "#538236", "#416b28");
+    
+    tileDiamond(p, halfW, halfH, ground, "rgba(0,0,0,0.1)");
+
+    ctx.strokeStyle = "#9ee076";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(p.x - halfW + 6, p.y + 2);
+    ctx.lineTo(p.x - 25, p.y + halfH - 4);
+    ctx.lineTo(p.x, p.y + halfH - 2);
+    ctx.lineTo(p.x + 25, p.y + halfH - 4);
+    ctx.lineTo(p.x + halfW - 6, p.y + 2);
+    ctx.stroke();
 
     if (type === "~") {
       tileDiamond(p, halfW, halfH, palette.water || "#477e91", "rgba(190,240,255,.22)");
