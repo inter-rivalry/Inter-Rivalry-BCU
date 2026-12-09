@@ -120,14 +120,21 @@
     const palette = floor.palette || {};
     const ground = ((x + y) % 2 === 0) ? (palette.ground || "#617d68") : (palette.groundAlt || palette.ground || "#6d8b72");
 
-    if (type === "#" || type === "O") {
-      const depth = 80; 
-      polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#4a4e69", "#22223b");
-      polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#3a3e59", "#1a1a2b");
-      tileDiamond(p, halfW, halfH, "#6a6e89", "#22223b");
+       if(type==='#' || type === 'O'){
+      // 100 depth makes the walls as tall as the character
+      const depth = 100; 
+      
+      // Left side of the wall (darker)
+      polygon([{x:p.x-halfW,y:p.y},{x:p.x,y:p.y+halfH},{x:p.x,y:p.y+halfH+depth},{x:p.x-halfW,y:p.y+depth}], '#4a4e69', '#22223b');
+      
+      // Right side of the wall (darkest)
+      polygon([{x:p.x,y:p.y+halfH},{x:p.x+halfW,y:p.y},{x:p.x+halfW,y:p.y+depth},{x:p.x,y:p.y+halfH+depth}], '#3a3e59', '#1a1a2b');
+      
+      // Top face of the wall (lighter grey)
+      tileDiamond(p,halfW,halfH,'#6a6e89','#22223b');
+      
       return;
     }
-
     const depth = 22;
     polygon([{ x: p.x - halfW, y: p.y }, { x: p.x, y: p.y + halfH }, { x: p.x, y: p.y + halfH + depth }, { x: p.x - halfW, y: p.y + depth }], "#6b9e46", "#588537");
     polygon([{ x: p.x, y: p.y + halfH }, { x: p.x + halfW, y: p.y }, { x: p.x + halfW, y: p.y + depth }, { x: p.x, y: p.y + halfH + depth }], "#538236", "#416b28");
