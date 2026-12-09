@@ -61,11 +61,11 @@
 
   function updateEnemies() {
     if (enemies.length === 0) return;
-    if (performance.now() - lastEnemyMove < 800) return;
+    if (performance.now() - lastEnemyMove < 1000) return; 
     lastEnemyMove = performance.now();
 
     enemies.forEach(e => {
-      // Simple AI: Move towards player
+      // 1. Move towards player
       if (Math.abs(e.x - player.x) > Math.abs(e.y - player.y)) {
         if (e.x < player.x && floor.map[e.y][e.x+1] !== "#") e.x++;
         else if (e.x > player.x && floor.map[e.y][e.x-1] !== "#") e.x--;
@@ -74,23 +74,31 @@
         else if (e.y > player.y && floor.map[e.y-1][e.x] !== "#") e.y--;
       }
 
-      // Check collision with player
+      // 2. Check collision AFTER moving
       if (e.x === player.x && e.y === player.y) {
         mainData.inventory.health -= 10;
         DungeonSave.writeMain(mainData);
-        showToast("Hit by Slime! -10 HP");
+        showToast("Slime attacked! -10 HP");
         updateHud();
-        // Knock player back
-        player.x += (player.x > e.x ? 1 : -1);
-        player.y += (player.y > e.y ? 1 : -1);
+        
+        // Bounce the player back so they don't get stuck inside the slime
+        let kx = player.x + (player.x > e.x ? 1 : -1);
+        let ky = player.y + (player.y > e.y ? 1 : -1);
+        
+        // Only bounce if the spot is empty
+        if (floor.map[ky][kx] !== "#") { 
+          player.x = kx; 
+          player.y = ky; 
+        }
       }
     });
   }
-
+    
   // --- IMAGES ---
   const chestImage = new Image(); chestImage.src = "images/chest.png";
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
+  const slimeImage = new Image(); slimeImage.src = "images/boss-slime.png"; // Change this to your exact filename
 
   let sprite = new Image();
   let walkSprites = [];
@@ -321,24 +329,25 @@
     });
   }
 
-  function drawEnemies() {
+    function drawEnemies() {
     enemies.forEach(e => {
       const p = screenPoint(e.x + .5, e.y + .5, 5);
       ctx.save();
       ctx.translate(p.x, p.y);
       
-      // Draw Slime Body
-      ctx.fillStyle = "#9b59b6"; // Purple
-      ctx.beginPath();
-      ctx.ellipse(0, 10, 20, 15, 0, Math.PI, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
-      
-      // Eyes
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(-6, 0, 4, 0, Math.PI*2); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = "#000";
-      ctx.beginPath(); ctx.arc(-6, 0, 2, 0, Math.PI*2); ctx.arc(6, 0, 2, 0, Math.PI*2); ctx.fill();
+      // If your image is loaded, draw it
+      if (slimeImage.complete && slimeImage.naturalWidth > 0) {
+        const w = 70; // Adjust size
+        const h = 70; 
+        ctx.drawImage(slimeImage, -w/2, -h + 15, w, h);
+      } else {
+        // Fallback purple blob
+        ctx.fillStyle = "#9b59b6";
+        ctx.beginPath(); ctx.ellipse(0, 10, 20, 15, 0, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-6, 0, 4, 0, Math.PI*2); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(-6, 0, 2, 0, Math.PI*2); ctx.arc(6, 0, 2, 0, Math.PI*2); ctx.fill();
+      }
       
       // HP Bar
       ctx.fillStyle = "#e74c3c"; ctx.fillRect(-15, -20, 30, 5);
@@ -347,6 +356,8 @@
       ctx.restore();
     });
   }
+      
+    
 
   function drawPlayer() {
     const p = screenPoint(player.x + .5, player.y + .5, 0);
