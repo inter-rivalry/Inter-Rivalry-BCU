@@ -1,18 +1,18 @@
 /* RIVALS Cyberpunk 4x scope — layered CSS HUD, no large texture downloads. */
 #quick-scope.quick-scope{position:fixed;inset:0;z-index:80;display:block;overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s ease,visibility .12s;isolation:isolate}
 #quick-scope.scope-active{opacity:1;visibility:visible}
-#quick-scope .scope-shade{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 0 38%,rgba(0,3,10,.28) 42%,rgba(0,0,0,.78) 72%,rgba(0,0,0,.91) 100%);opacity:0;transition:opacity .2s ease}
+#quick-scope .scope-shade{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 0 48%,rgba(0,3,10,.22) 52%,rgba(0,0,0,.78) 72%,rgba(0,0,0,.91) 100%);opacity:0;transition:opacity .2s ease}
 #quick-scope.scope-active .scope-shade{opacity:1}
 #quick-scope .scope-system{position:absolute;inset:0;display:grid;place-items:center;transform:scale(.88);opacity:0;transition:transform .24s cubic-bezier(.16,.8,.25,1),opacity .16s ease}
 #quick-scope.scope-active .scope-system{transform:scale(1);opacity:1}
 #quick-scope.scope-closing .scope-system{transform:scale(1.055);opacity:0;transition:transform .13s ease-in,opacity .12s ease}
-#quick-scope .scope-bezel{position:relative;width:min(84vmin,88vh,900px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#111a2b 0 57%,#080d18 59% 65%,#30394b 67%,#080c16 71% 78%,#151d2c 81% 100%);box-shadow:0 0 0 2px #050812,0 0 0 7px #161d2d,0 0 0 10px #02050b,0 0 32px #000, inset 0 0 25px #000, inset 0 0 0 2px #8fa2c866}
+#quick-scope .scope-bezel{position:relative;width:min(84vmin,88vh,900px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:transparent;box-shadow:0 0 0 2px #050812,0 0 0 7px #161d2d,0 0 0 10px #02050b,0 0 32px #000, inset 0 0 0 2px #8fa2c866}
 #quick-scope .scope-bezel:before{content:"";position:absolute;inset:5%;border-radius:50%;border:3px solid #17263a;box-shadow:0 0 0 2px #050912,0 0 0 5px #54efff55,0 0 16px #00cfffaa,inset 0 0 18px #00bfff30;animation:scope-ring-breathe 2.8s ease-in-out infinite}
 #quick-scope .scope-bezel:after{content:"";position:absolute;inset:1.5%;border-radius:50%;border:1px solid #9eafc855;box-shadow:inset 0 0 0 7px #050811,0 0 0 1px #000;pointer-events:none}
-#quick-scope .scope-lens{position:relative;width:78%;height:78%;border-radius:50%;overflow:hidden;border:2px solid #58dfffaa;background:radial-gradient(circle at 50% 48%,rgba(6,13,29,.13),rgba(4,9,20,.22) 66%,rgba(0,0,0,.4));box-shadow:0 0 22px #00cfff44,inset 0 0 48px #0009}
+#quick-scope .scope-lens{position:relative;width:78%;height:78%;border-radius:50%;overflow:hidden;border:2px solid #58dfffaa;background:transparent;box-shadow:0 0 22px #00cfff33,inset 0 0 14px #0002}
 #quick-scope .scope-lens:before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(90deg,transparent 49.5%,#13caff20 50%,transparent 50.7%),linear-gradient(0deg,transparent 49.5%,#13caff20 50%,transparent 50.7%);pointer-events:none}
-#quick-scope .scope-lens-glare{position:absolute;inset:-20%;background:linear-gradient(130deg,transparent 35%,#a9f4ff18 46%,transparent 58%);transform:translateX(-45%) rotate(12deg);animation:scope-glare 3.2s ease-in-out infinite}
-#quick-scope .scope-scan{position:absolute;left:0;right:0;top:-15%;height:16%;background:linear-gradient(180deg,transparent,#00d9ff1c,transparent);animation:scope-scan 2.7s linear infinite}
+#quick-scope .scope-lens-glare{position:absolute;inset:-20%;background:linear-gradient(130deg,transparent 35%,#a9f4ff0b 46%,transparent 58%);transform:translateX(-45%) rotate(12deg);animation:scope-glare 3.2s ease-in-out infinite}
+#quick-scope .scope-scan{position:absolute;left:0;right:0;top:-15%;height:16%;background:linear-gradient(180deg,transparent,#00d9ff0b,transparent);animation:scope-scan 2.7s linear infinite}
 #quick-scope .scope-crosshair{position:absolute;z-index:3}
 #quick-scope .scope-crosshair-x{left:0;right:0;top:50%;height:2px;background:linear-gradient(90deg,#00cfff 0 13%,#9adfff 13% 43%,transparent 43% 57%,#9adfff 57% 87%,#00cfff 87%);filter:drop-shadow(0 0 4px #00bfff)}
 #quick-scope .scope-crosshair-y{top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,#00cfff 0 13%,#9adfff 13% 43%,transparent 43% 57%,#9adfff 57% 87%,#00cfff 87%);filter:drop-shadow(0 0 4px #00bfff)}
