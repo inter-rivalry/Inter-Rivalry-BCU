@@ -1,7 +1,9 @@
 /* ============================================================
    NEMORIS TALENT HUB — APPLICATION LOGIC
-   Loaded as <script type="module">. No window globals, no CDN
-   script tag needed in HTML — net.js imports the SDK directly.
+   No login gate. The feed always shows. If there's no session,
+   reads fail against RLS and we show "Sign in on NEMORIS" text.
+   Write actions (upload / like / comment) are blocked client-side
+   when no session exists, and RLS blocks them server-side anyway.
    ============================================================ */
 
 import { supabase, getSession, getProfile } from './net.js';
@@ -34,11 +36,6 @@ const state = {
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-function showScreen(id) {
-  $$('.screen').forEach(s => s.classList.remove('active'));
-  const el = $('#' + id);
-  if (el) el.classList.add('active');
-}
 function openModal(id)  { const el = $('#' + id); if (el) el.classList.add('active'); }
 function closeModal(id) { const el = $('#' + id); if (el) el.classList.remove('active'); }
 function setMsg(el, text, kind = '') {
@@ -61,35 +58,29 @@ function esc(s) {
 }
 
 /* ============================================================
-   SESSION LIFECYCLE
+   SESSION
    ============================================================ */
-async function enterApp(session) {
-  state.user = session.user;
-  state.profile = await getProfile(state.user.id);
-  const name = state.profile?.full_name || state.user.email || '?';
-  const initialsEl = $('#my-initials');
-  if (initialsEl) initialsEl.textContent = initials(name);
-  showScreen('app-screen');
-  resetFeed();
-  await loadFeed();
+async function loadSession() {
+  const session = await getSession();
+  if (session?.user) {
+    state.user = session.user;
+    state.profile = await getProfile(state.user.id);
+    const name = state.profile?.full_name || state.user.email || '?';
+    const initialsEl = $('#my-initials');
+    if (initialsEl) initialsEl.textContent = initials(name);
+  } else {
+    state.user = null;
+    state.profile = null;
+    const initialsEl = $('#my-initials');
+    if (initialsEl) initialsEl.textContent = '?';
+  }
 }
 
-function showGate(reason) {
-  state.user = null;
-  state.profile = null;
-  state.pendingFile = null;
-  state.pendingKind = null;
-  state.pendingDuration = null;
-
-  const feed = $('#feed'); if (feed) feed.innerHTML = '';
-  const form = $('#upload-form'); if (form) form.reset();
-  const preview = $('#preview');
-  if (preview) { preview.hidden = true; preview.innerHTML = ''; }
-  const pub = $('#btn-publish'); if (pub) pub.disabled = true;
-
-  const gateMsg = $('#gate-msg');
-  if (gateMsg) setMsg(gateMsg, reason || '');
-  showScreen('gate-screen');
+function requireAuth(action) {
+  if (state.user) return true;
+  const status = $('#feed-status');
+  if (status) status.textContent = `Sign in on NEMORIS to ${action}.`;
+  return false;
 }
 
 /* ============================================================
@@ -137,7 +128,13 @@ async function loadFeed(append = false) {
 
   if (error) {
     console.error('[TALENT] feed load error:', error);
-    if (status) status.textContent = 'Could not load feed. ' + (error.message || '');
+    if (status) {
+      if (!state.user) {
+        status.textContent = 'Sign in on NEMORIS to see talents.';
+      } else {
+        status.textContent = 'Could not load feed. ' + (error.message || '');
+      }
+    }
     state.loadingFeed = false;
     return;
   }
@@ -232,7 +229,7 @@ function bindFeedControls() {
    LIKES
    ============================================================ */
 async function toggleLike(btn, postId, currentCount, wasLiked) {
-  if (!state.user) return;
+  if (!requireAuth('like talents')) return;
   const countEl = btn.querySelector('.like-count');
   const nextLiked = !wasLiked;
   const nextCount = currentCount + (nextLiked ? 1 : -1);
@@ -303,6 +300,7 @@ function bindCommentForm() {
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!requireAuth('comment')) return;
     if (!state.activeCommentPostId || !body) return;
     const text = body.value.trim();
     if (!text) return;
@@ -359,6 +357,7 @@ async function openCreatorProfile(userId, displayName) {
 function bindUpload() {
   const btn = $('#btn-upload');
   if (btn) btn.addEventListener('click', () => {
+    if (!requireAuth('publish a talent')) return;
     const form = $('#upload-form'); if (form) form.reset();
     const preview = $('#preview'); if (preview) { preview.hidden = true; preview.innerHTML = ''; }
     const pub = $('#btn-publish'); if (pub) pub.disabled = true;
@@ -435,6 +434,7 @@ function getVideoDuration(file) {
 
 async function submitUpload(e) {
   e.preventDefault();
+  if (!requireAuth('publish a talent')) return;
   const msg = $('#upload-msg'), btn = $('#btn-publish');
   if (!state.pendingFile) { setMsg(msg, 'Select a file first.', 'error'); return; }
 
@@ -503,16 +503,26 @@ async function boot() {
     openCreatorProfile(b.dataset.creator, b.querySelector('span:last-child')?.textContent || '');
   });
 
-  // React to login/logout from the main site instantly.
+  // React to login/logout on the main site (no gate — just updates state).
   supabase.auth.onAuthStateChange(async (event, session) => {
-    if (event === 'SIGNED_OUT' || !session) { showGate(); return; }
-    if (!state.user || state.user.id !== session.user.id) await enterApp(session);
+    if (event === 'SIGNED_OUT' || !session) {
+      state.user = null;
+      state.profile = null;
+      const initialsEl = $('#my-initials');
+      if (initialsEl) initialsEl.textContent = '?';
+      resetFeed();
+      await loadFeed();
+      return;
+    }
+    if (!state.user || state.user.id !== session.user.id) {
+      await loadSession();
+      resetFeed();
+      await loadFeed();
+    }
   });
 
-  // Initial session check
-  const session = await getSession();
-  if (session) await enterApp(session);
-  else showGate();
+  await loadSession();
+  await loadFeed();
 }
 
 boot();
