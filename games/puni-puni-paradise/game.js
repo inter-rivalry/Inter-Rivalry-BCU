@@ -256,12 +256,12 @@ function popAt(x,y){
     return;
   }
 
-  // Remember the direction the character is facing.
-  const facing = player.dir;
+  // Remember the tapped bubble's direction before the pop animation.
+  const targetDx = x - player.x;
+  const targetDy = y - player.y;
 
   z.popping=true;
   z.popAt=performance.now();
-  screenShake = 4;
 
   if(soundOn){
     try{
@@ -306,16 +306,15 @@ function popAt(x,y){
     updateUI();
     saveData();
 
-    // Automatically move one tile in the original facing direction.
-    const directions={
-      up:[0,-1],
-      down:[0,1],
-      left:[-1,0],
-      right:[1,0]
-    };
-
-    const [dx,dy]=directions[facing] || directions.down;
-    move(dx,dy);
+    // Move one tile toward the bubble that was tapped, not the old facing direction.
+    // Choose the stronger axis so movement stays one tile and uses the normal collision checks.
+    if(targetDx !== 0 || targetDy !== 0){
+      if(Math.abs(targetDx) >= Math.abs(targetDy)){
+        move(Math.sign(targetDx), 0);
+      } else {
+        move(0, Math.sign(targetDy));
+      }
+    }
 
   },500);
 }
