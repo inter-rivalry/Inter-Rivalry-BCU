@@ -12,8 +12,21 @@ const SIGNED_URL_TTL    = 60 * 60;
 const IMAGE_TYPES = ["image/jpeg","image/png","image/webp","image/gif"];
 const VIDEO_TYPES = ["video/mp4","video/webm","video/quicktime"];
 
+// Use the same default Supabase auth storage key as the main NEMORIS app.
+// Both pages use the same project, so the signed-in session is shared in localStorage.
+const NEMORIS_AUTH_STORAGE_KEY = "sb-qfkxvflyzucvkeyucbzn-auth-token";
 const supabase = window.__nemorisTalentHub?.supabase
-  || (window.__nemorisTalentHub = window.__nemorisTalentHub || { supabase: window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) }).supabase;
+  || (window.__nemorisTalentHub = window.__nemorisTalentHub || {
+    supabase: window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        storage: window.localStorage,
+        storageKey: NEMORIS_AUTH_STORAGE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    }),
+  }).supabase;
 
 const state = {
   user: null,
@@ -67,17 +80,42 @@ async function loadProfile(userId) {
   return data;
 }
 
+let authGeneration = 0;
+let enteringUserId = null;
+let activeUserId = null;
+
 async function enterApp(session) {
-  state.user = session.user;
-  state.profile = await loadProfile(state.user.id);
-  const name = state.profile?.full_name || state.user.email || "?";
-  $("#my-initials").textContent = initials(name);
-  showScreen("app-screen");
-  resetFeed();
-  await loadFeed();
+  const user = session?.user;
+  if (!user?.id) return;
+  if (activeUserId === user.id && state.user?.id === user.id) return;
+  if (enteringUserId === user.id) return;
+
+  const generation = ++authGeneration;
+  enteringUserId = user.id;
+  state.user = user;
+
+  try {
+    const profile = await loadProfile(user.id);
+    // Ignore an old profile request if the user signed out or changed accounts.
+    if (generation !== authGeneration || state.user?.id !== user.id) return;
+
+    state.profile = profile;
+    const name = profile?.full_name || user.email || "?";
+    $("#my-initials").textContent = initials(name);
+    showScreen("app-screen");
+    activeUserId = user.id;
+    resetFeed();
+    await loadFeed();
+  } finally {
+    if (enteringUserId === user.id) enteringUserId = null;
+  }
 }
 
 function showGate(reason) {
+  // Invalidate any profile/feed initialization still in progress.
+  authGeneration++;
+  enteringUserId = null;
+  activeUserId = null;
   state.user = null;
   state.profile = null;
   state.pendingFile = null;
@@ -461,14 +499,40 @@ async function boot() {
     openCreatorProfile(b.dataset.creator, b.querySelector("span:last-child")?.textContent || "");
   });
 
-  supabase.auth.onAuthStateChange(async (event, session) => {
-    if (event === "SIGNED_OUT" || !session) { showGate(); return; }
-    if (!state.user || state.user.id !== session.user.id) await enterApp(session);
+  // IMPORTANT: this callback must stay synchronous. Awaiting Supabase queries
+  // inside onAuthStateChange can hold the auth lock and block getSession().
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      showGate("You are signed out. Return to NEMORIS and sign in again.");
+      return;
+    }
+
+    // INITIAL_SESSION may briefly have no session. Do not treat every null
+    // event as a logout; only the explicit SIGNED_OUT event should do that.
+    if (session?.user) {
+      queueMicrotask(() => {
+        if (state.user?.id !== session.user.id) {
+          enterApp(session).catch(error => {
+            console.error("Talent Hub auth initialization:", error);
+            showGate("Could not open Talent Hub. Refresh the page and try again.");
+          });
+        }
+      });
+    }
   });
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) await enterApp(session);
-  else showGate();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    console.error("Talent Hub getSession:", error);
+    showGate("Could not verify your NEMORIS session. Refresh the page and try again.");
+    return;
+  }
+
+  if (data?.session) {
+    await enterApp(data.session);
+  } else {
+    showGate();
+  }
 }
 
 if (!window.__nemorisTalentHub?.booted) {
