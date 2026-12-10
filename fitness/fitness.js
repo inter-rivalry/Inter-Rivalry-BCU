@@ -1,237 +1,519 @@
-(() => {
-  "use strict";
-  const $ = id => document.getElementById(id);
-  const STORE_KEY = "ir_fitness_prototype_v1";
-  const defaultState = { xp:0, level:1, rank:"E", cleared:0, plan:null, missions:[], runTarget:0.5, runDistance:0, runHistory:[], customDraft:[], activityHistory:[], earnedAchievements:{} };
-  let state = loadState();
-  state.activityHistory = Array.isArray(state.activityHistory) ? state.activityHistory : [];
-  state.missions = Array.isArray(state.missions) ? state.missions : [];
-  state.runHistory = Array.isArray(state.runHistory) ? state.runHistory : [];
-  state.earnedAchievements = state.earnedAchievements && typeof state.earnedAchievements === "object" ? state.earnedAchievements : {};
-  let toastTimer;
+/* ============================================================
+   NEMORIS TALENT HUB — APPLICATION LOGIC (main-app integration)
+   ============================================================
+   Auth: inherits session from main NEMORIS app (same Supabase project).
+         No sign-up, no sign-in, no sign-out in this module.
+   Profiles: reuses public.profiles (full_name, id = auth.users.id).
+   Security: enforced by RLS (see supabase-setup.sql). No service key.
+   ============================================================ */
 
-  function loadState() {
-    try { return { ...defaultState, ...JSON.parse(localStorage.getItem(STORE_KEY) || "{}") }; }
-    catch { return { ...defaultState }; }
-  }
-  function saveState() {
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    renderAll();
-  }
-  function notify(message) {
-    const toast = $("toast"); toast.textContent = message; toast.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
-  }
-  function dateLabel() { return new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(new Date()); }
-  function localDateKey(date = new Date()) {
-    const y = date.getFullYear(), m = String(date.getMonth()+1).padStart(2,"0"), d = String(date.getDate()).padStart(2,"0");
-    return `${y}-${m}-${d}`;
-  }
-  function go(view) {
-    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active",v.id===`view-${view}`));
-    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active",b.dataset.view===view));
-    const titles = {dashboard:"SYSTEM DASHBOARD",workouts:"WORKOUT SYSTEM",missions:"DAILY MISSIONS",running:"RUNNING TRACKER",achievements:"ACHIEVEMENTS & TITLES",analytics:"PERFORMANCE ANALYTICS",leaderboard:"GLOBAL LEADERBOARD",academy:"COMBAT ACADEMY"};
-    $("page-title").textContent = titles[view] || "SYSTEM";
-    window.scrollTo({top:0,behavior:"smooth"});
-    if (view === "achievements") renderAchievements();
-    if (view === "analytics") renderAnalytics();
-  }
-  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => go(b.dataset.view)));
-  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => go(b.dataset.go)));
-  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => $(b.dataset.close).classList.add("hidden")));
+/* -------- 1. CONFIG -------- */
+const SUPABASE_URL      = "YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 
-  function difficultyFor(name,target,unit) {
-    const n = Number(target) || 0;
-    if (unit === "km" || /running|walking/i.test(name)) return n <= 1 ? "easy" : n <= 3 ? "medium" : "hard";
-    if (/pull-up/i.test(name)) return n <= 3 ? "easy" : n <= 8 ? "medium" : "hard";
-    if (/plank/i.test(name)) return n <= 1 ? "easy" : n <= 3 ? "medium" : "hard";
-    return n <= 10 ? "easy" : n <= 25 ? "medium" : "hard";
+/* -------- 2. CONSTANTS -------- */
+const MAX_BYTES         = 50 * 1024 * 1024;
+const MAX_VIDEO_SECONDS = 30;
+const PAGE_SIZE         = 12;
+const SIGNED_URL_TTL    = 60 * 60;
+const IMAGE_TYPES = ["image/jpeg","image/png","image/webp","image/gif"];
+const VIDEO_TYPES = ["video/mp4","video/webm","video/quicktime"];
+
+/* -------- 3. CLIENT -------- */
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* -------- 4. STATE -------- */
+const state = {
+  user: null,
+  profile: null,
+  page: 0,
+  hasMore: true,
+  sort: "latest",
+  category: "",
+  search: "",
+  loadingFeed: false,
+  pendingFile: null,
+  pendingKind: null,
+  pendingDuration: null,
+  activeCommentPostId: null,
+};
+
+/* -------- 5. HELPERS -------- */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function showScreen(id) {
+  $$(".screen").forEach(s => s.classList.remove("active"));
+  $("#" + id).classList.add("active");
+}
+function openModal(id)  { $("#" + id).classList.add("active"); }
+function closeModal(id) { $("#" + id).classList.remove("active"); }
+function setMsg(el, text, kind = "") {
+  el.textContent = text || "";
+  el.className = "form-msg" + (kind ? " " + kind : "");
+}
+function initials(name) {
+  if (!name) return "?";
+  const p = name.trim().split(/\s+/);
+  return ((p[0]?.[0] || "") + (p[1]?.[0] || "")).toUpperCase() || name[0].toUpperCase();
+}
+function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+/* ============================================================
+   6. PROFILE (reads from main app's public.profiles)
+   ============================================================ */
+async function loadProfile(userId) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name")
+    .eq("id", userId)
+    .single();
+  if (error) { console.error("profile load:", error); return null; }
+  return data;
+}
+
+/* ============================================================
+   7. SESSION LIFECYCLE (no auth UI — gate if no session)
+   ============================================================ */
+async function enterApp(session) {
+  state.user = session.user;
+  state.profile = await loadProfile(state.user.id);
+  const name = state.profile?.full_name || state.user.email || "?";
+  $("#my-initials").textContent = initials(name);
+  showScreen("app-screen");
+  resetFeed();
+  await loadFeed();
+}
+
+function showGate(reason) {
+  state.user = null;
+  state.profile = null;
+  state.pendingFile = null;
+  state.pendingKind = null;
+  state.pendingDuration = null;
+  $("#feed").innerHTML = "";
+  $("#upload-form").reset();
+  $("#preview").hidden = true;
+  $("#preview").innerHTML = "";
+  $("#btn-publish").disabled = true;
+  const gateMsg = $("#gate-msg");
+  if (gateMsg) setMsg(gateMsg, reason || "");
+  showScreen("gate-screen");
+}
+
+/* ============================================================
+   8. FEED
+   ============================================================ */
+function resetFeed() {
+  state.page = 0;
+  state.hasMore = true;
+  state.loadingFeed = false;
+  $("#feed").innerHTML = "";
+  $("#btn-load-more").hidden = true;
+  $("#feed-status").textContent = "";
+}
+
+function buildFeedQuery(from, to) {
+  let q = supabase
+    .from("talent_posts")
+    .select(`
+      id, title, caption, category, media_path, media_type, created_at, user_id,
+      profiles!inner ( id, full_name ),
+      talent_likes ( user_id )
+    `)
+    .range(from, to);
+
+  if (state.sort === "latest") {
+    q = q.order("created_at", { ascending: false });
+  } else {
+    // "Most liked": per-page re-sort (Supabase can't ORDER BY related count
+    // via the JS SDK without a view/column). Accurate within each page.
+    q = q.order("created_at", { ascending: false });
   }
-  const XP_REWARDS = {easy:10,medium:12,hard:15};
-  function missionReward(mission) { return XP_REWARDS[mission.difficulty || difficultyFor(mission.name,mission.target,mission.unit)] || 10; }
-  function buildMissions(items) {
-    return items.map((item,i) => {
-      const unit = item.unit || (/running|walking/i.test(item.name) ? "km" : /plank/i.test(item.name) ? "minutes" : "reps");
-      const target = Number(item.target);
-      return {id:`${Date.now()}-${i}-${Math.random().toString(36).slice(2,6)}`,name:item.name,target,unit,sets:Number(item.sets||1),difficulty:item.difficulty||difficultyFor(item.name,target,unit),done:false};
+
+  if (state.category) q = q.eq("category", state.category);
+
+  if (state.search) {
+    const term = `%${state.search.replace(/[%_]/g, m => "\\" + m)}%`;
+    q = q.or(`title.ilike.${term},caption.ilike.${term}`);
+  }
+  return q;
+}
+
+async function loadFeed(append = false) {
+  if (state.loadingFeed) return;
+  state.loadingFeed = true;
+
+  const status = $("#feed-status");
+  if (!append) status.textContent = "Loading talents…";
+
+  const from = state.page * PAGE_SIZE;
+  const to   = from + PAGE_SIZE - 1;
+  const { data, error } = await buildFeedQuery(from, to);
+
+  if (error) {
+    console.error(error);
+    status.textContent = "Could not load feed.";
+    state.loadingFeed = false;
+    return;
+  }
+
+  const likeCounts = {};
+  data.forEach(p => { likeCounts[p.id] = (p.talent_likes || []).length; });
+  let ordered = data;
+  if (state.sort === "most_liked") {
+    ordered = [...data].sort((a, b) => (likeCounts[b.id] || 0) - (likeCounts[a.id] || 0));
+  }
+
+  const cards = await Promise.all(ordered.map(p => renderCard(p, likeCounts[p.id] || 0)));
+  if (!append) $("#feed").innerHTML = "";
+  cards.forEach(c => $("#feed").appendChild(c));
+
+  state.page += 1;
+  state.hasMore = data.length === PAGE_SIZE;
+  $("#btn-load-more").hidden = !state.hasMore;
+  status.textContent = (!data.length && !append) ? "No talents yet. Be the first to share yours." : "";
+  state.loadingFeed = false;
+}
+
+async function renderCard(post, likeCount) {
+  const card = document.createElement("article");
+  card.className = "card";
+  card.dataset.postId = post.id;
+
+  const creatorName = post.profiles?.full_name || "Unknown";
+  const creatorId   = post.user_id;
+  const likedByMe   = !!post.talent_likes?.some(l => l.user_id === state.user?.id);
+
+  card.innerHTML = `
+    <div class="card-media"><div class="media-loading">Loading media…</div></div>
+    <div class="card-body">
+      <span class="badge">${esc(post.category)}</span>
+      <h3 class="card-title">${esc(post.title)}</h3>
+      ${post.caption ? `<p class="card-caption">${esc(post.caption)}</p>` : ""}
+      <div class="card-meta">
+        <button class="card-creator" data-creator="${esc(creatorId)}" title="View creator">
+          <span class="avatar">${esc(initials(creatorName))}</span>
+          <span>${esc(creatorName)}</span>
+        </button>
+        <span class="card-date">${esc(fmtDate(post.created_at))}</span>
+      </div>
+      <div class="card-actions">
+        <button class="action-btn like-btn ${likedByMe ? "liked" : ""}" data-like>
+          ♥ <span class="like-count">${likeCount}</span>
+        </button>
+        <button class="action-btn comment-btn" data-comment>💬 Comments</button>
+      </div>
+    </div>`;
+
+  const host = card.querySelector(".card-media");
+  const signed = await supabase.storage.from("talent-media").createSignedUrl(post.media_path, SIGNED_URL_TTL);
+  if (signed.error || !signed.data?.signedUrl) {
+    host.innerHTML = `<div class="media-loading">Media unavailable</div>`;
+  } else if (post.media_type === "video") {
+    host.innerHTML = `<video controls preload="metadata" src="${signed.data.signedUrl}"></video>`;
+  } else {
+    host.innerHTML = `<img loading="lazy" alt="${esc(post.title)}" src="${signed.data.signedUrl}" />`;
+  }
+
+  card.querySelector("[data-like]").addEventListener("click", e =>
+    toggleLike(e.currentTarget, post.id, likeCount, likedByMe));
+  card.querySelector("[data-comment]").addEventListener("click", () => openComments(post.id));
+  card.querySelector("[data-creator]").addEventListener("click", () =>
+    openCreatorProfile(creatorId, creatorName));
+  return card;
+}
+
+function bindFeedControls() {
+  $("#btn-load-more").addEventListener("click", () => loadFeed(true));
+  let t;
+  $("#search-input").addEventListener("input", e => {
+    clearTimeout(t);
+    t = setTimeout(() => { state.search = e.target.value.trim(); resetFeed(); loadFeed(); }, 300);
+  });
+  $("#category-filter").addEventListener("change", e => { state.category = e.target.value; resetFeed(); loadFeed(); });
+  $("#sort-select").addEventListener("change", e => { state.sort = e.target.value; resetFeed(); loadFeed(); });
+}
+
+/* ============================================================
+   9. LIKES
+   ============================================================ */
+async function toggleLike(btn, postId, currentCount, wasLiked) {
+  if (!state.user) return;
+  const countEl = btn.querySelector(".like-count");
+  const nextLiked = !wasLiked;
+  const nextCount = currentCount + (nextLiked ? 1 : -1);
+
+  btn.classList.toggle("liked", nextLiked);
+  countEl.textContent = Math.max(0, nextCount);
+
+  const op = nextLiked
+    ? supabase.from("talent_likes").insert({ post_id: postId, user_id: state.user.id })
+    : supabase.from("talent_likes").delete().match({ post_id: postId, user_id: state.user.id });
+
+  const { error } = await op;
+  if (error) {
+    btn.classList.toggle("liked", wasLiked);
+    countEl.textContent = currentCount;
+    console.error(error);
+    return;
+  }
+  btn.onclick = () => toggleLike(btn, postId, nextCount, nextLiked);
+}
+
+/* ============================================================
+   10. COMMENTS
+   ============================================================ */
+async function openComments(postId) {
+  state.activeCommentPostId = postId;
+  openModal("comments-modal");
+  $("#comments-list").innerHTML = `<p class="muted">Loading…</p>`;
+  setMsg($("#comments-msg"), "");
+
+  const { data, error } = await supabase
+    .from("talent_comments")
+    .select(`id, body, created_at, user_id, profiles!inner(full_name)`)
+    .eq("post_id", postId)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    $("#comments-list").innerHTML = `<p class="form-msg error">Could not load comments.</p>`;
+    return;
+  }
+  renderComments(data || []);
+}
+
+function renderComments(rows) {
+  const list = $("#comments-list");
+  if (!rows.length) { list.innerHTML = `<p class="muted">No comments yet.</p>`; return; }
+  list.innerHTML = rows.map(c => `
+    <div class="comment">
+      <div class="comment-head">
+        <span class="comment-author">${esc(c.profiles?.full_name || "Unknown")}</span>
+        <span class="comment-date">${esc(fmtDate(c.created_at))}</span>
+      </div>
+      <p class="comment-body">${esc(c.body)}</p>
+    </div>`).join("");
+}
+
+function bindCommentForm() {
+  const body = $("#comment-body");
+  const counter = $("#comment-count");
+  body.addEventListener("input", () => { counter.textContent = `${body.value.length} / 500`; });
+
+  $("#comment-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!state.activeCommentPostId) return;
+    const text = body.value.trim();
+    if (!text) return;
+
+    const msg = $("#comments-msg");
+    setMsg(msg, "Posting…");
+    const { error } = await supabase.from("talent_comments").insert({
+      post_id: state.activeCommentPostId,
+      user_id: state.user.id,
+      body: text,
     });
-  }
-  function setDefaultPlan() {
-    const values = [["Push-ups",$("push-start").value,"reps"],["Sit-ups",$("sit-start").value,"reps"],["Squats",$("squat-start").value,"reps"],["Pull-ups",$("pull-start").value,"reps"],["Running",$("run-start").value,"km"]];
-    for (const [,v] of values) if (v === "" || Number(v)<0) return notify("Enter valid starting targets.");
-    const experience = $("experience").value;
-    const factor = experience === "advanced" ? 1.6 : experience === "intermediate" ? 1.25 : 1;
-    const items = values.map(([name,v,unit]) => ({name,target:Math.round(Number(v)*factor*10)/10,unit,sets:1})).filter(x=>x.target>0);
-    state.plan = {type:"default",name:`${experience[0].toUpperCase()+experience.slice(1)} System`,created:new Date().toISOString(),experience};
-    state.missions = buildMissions(items); state.runTarget = Number($("run-start").value)||0.5;
-    $("default-form").classList.add("hidden"); $("active-plan").classList.remove("hidden");
-    saveState(); go("missions"); notify("Your starting plan is ready.");
-  }
-  $("open-default").addEventListener("click",()=>{$("default-form").classList.remove("hidden");$("custom-form").classList.add("hidden");$("default-form").scrollIntoView({behavior:"smooth",block:"center"});});
-  $("open-custom").addEventListener("click",()=>{$("custom-form").classList.remove("hidden");$("default-form").classList.add("hidden");$("custom-form").scrollIntoView({behavior:"smooth",block:"center"});});
-  $("save-default").addEventListener("click",setDefaultPlan);
-  function escapeHtml(value) { return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-  function renderCustomDraft() {
-    const list = $("custom-list");
-    if (!state.customDraft.length) { list.innerHTML='<p class="muted">No exercises added yet.</p>'; return; }
-    list.innerHTML = state.customDraft.map((x,i)=>`<div class="custom-row"><span>${escapeHtml(x.name)} · ${x.target} ${escapeHtml(x.unit||"reps")} × ${x.sets} sets</span><button data-remove="${i}" aria-label="Remove exercise">REMOVE</button></div>`).join("");
-    list.querySelectorAll("[data-remove]").forEach(b=>b.addEventListener("click",()=>{state.customDraft.splice(Number(b.dataset.remove),1);renderCustomDraft();}));
-  }
-  $("add-exercise").addEventListener("click",()=>{
-    const target=Number($("custom-target").value),sets=Number($("custom-sets").value),name=$("custom-exercise").value;
-    if (!target||target<1||target>500||!sets||sets<1||sets>10) return notify("Enter a valid target and set count.");
-    const unit = /running|walking/i.test(name) ? "km" : name === "Plank" ? "minutes" : "reps";
-    state.customDraft.push({name,target,sets,unit}); renderCustomDraft(); notify("Exercise added to your draft.");
-  });
-  $("save-custom").addEventListener("click",()=>{
-    const name=$("custom-name").value.trim()||"My Custom Plan";
-    if (!state.customDraft.length) return notify("Add at least one exercise first.");
-    state.plan={type:"custom",name,created:new Date().toISOString()}; state.missions=buildMissions(state.customDraft);
-    $("custom-form").classList.add("hidden"); $("active-plan").classList.remove("hidden"); saveState(); go("missions"); notify("Custom plan saved on this device.");
-  });
-  $("clear-plan").addEventListener("click",()=>{state.plan=null;state.missions=[];state.runTarget=0.5;saveState();notify("Plan cleared. Choose a new workout path.");});
+    if (error) return setMsg(msg, error.message, "error");
 
-  const RANKS=[{name:"E",min:1,max:4},{name:"D",min:5,max:9},{name:"C",min:10,max:15},{name:"B",min:16,max:22},{name:"A",min:23,max:30},{name:"S",min:31,max:40},{name:"SS",min:41,max:55},{name:"NATIONAL",min:56,max:Infinity}];
-  function syncProgress() { state.xp=Math.max(0,Number(state.xp)||0);state.level=Math.floor(state.xp/250)+1;state.rank=RANKS.slice().reverse().find(r=>state.level>=r.min).name; }
-  function recordActivity(title,xp,kind="MISSION",details={}) {
-    const today=localDateKey(); state.activityHistory=Array.isArray(state.activityHistory)?state.activityHistory:[];
-    state.activityHistory.push({title,xp,kind,date:today,at:new Date().toISOString(),details}); state.activityHistory=state.activityHistory.slice(-500);
-    state.xp+=xp;if(kind!=="SESSION")state.cleared+=1;syncProgress();
+    body.value = ""; counter.textContent = "0 / 500"; setMsg(msg, "");
+    await openComments(state.activeCommentPostId);
+  });
+}
+
+/* ============================================================
+   11. CREATOR PROFILE
+   ============================================================ */
+async function openCreatorProfile(userId, displayName) {
+  openModal("profile-modal");
+  $("#profile-avatar").textContent = initials(displayName);
+  $("#profile-name").textContent = displayName;
+  const host = $("#profile-posts");
+  host.innerHTML = "";
+  $("#profile-status").textContent = "Loading…";
+
+  const { data, error } = await supabase
+    .from("talent_posts")
+    .select(`
+      id, title, caption, category, media_path, media_type, created_at, user_id,
+      profiles!inner(id, full_name),
+      talent_likes(user_id)
+    `)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .range(0, 23);
+
+  if (error) {
+    $("#profile-status").textContent = "Could not load creator posts.";
+    return;
   }
-  function uniqueActivityDates() { return [...new Set((state.activityHistory||[]).map(a=>a.date).filter(Boolean))].sort(); }
-  function recentActiveDays(days) {
-    const cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-(days-1));
-    const min=localDateKey(cutoff);return uniqueActivityDates().filter(d=>d>=min&&d<=localDateKey()).length;
-  }
-  function getStreak() {
-    // A consistency indicator, not a demand to train on consecutive days.
-    return recentActiveDays(7);
-  }
-  const ACHIEVEMENTS=[
-    {id:"first_step",name:"FIRST STEP",title:"The journey begins",icon:"Ⅰ",description:"Record your first completed mission.",goal:1,progress:()=>Math.min(1,state.cleared),test:()=>state.cleared>=1},
-    {id:"iron_beginner",name:"IRON BEGINNER",title:"First full session",icon:"Ⅱ",description:"Complete every mission in one workout plan.",goal:1,progress:()=>state.activityHistory.some(a=>a.kind==="SESSION")?1:0,test:()=>state.activityHistory.some(a=>a.kind==="SESSION")},
-    {id:"disciplined_soul",name:"DISCIPLINED SOUL",title:"Consistency in motion",icon:"Ⅲ",description:"Log activity on 7 different days within a 14-day period. Recovery days are allowed.",goal:7,progress:()=>Math.min(7,recentActiveDays(14)),test:()=>recentActiveDays(14)>=7},
-    {id:"iron_will",name:"IRON WILL",title:"Twenty-five milestones",icon:"Ⅳ",description:"Complete 25 missions or recorded runs.",goal:25,progress:()=>Math.min(25,state.cleared),test:()=>state.cleared>=25},
-    {id:"rising_hunter",name:"RISING HUNTER",title:"D-rank reached",icon:"Ⅴ",description:"Reach D rank.",goal:5,progress:()=>Math.min(5,state.level),test:()=>state.level>=5},
-    {id:"elite_hunter",name:"ELITE HUNTER",title:"A-rank reached",icon:"Ⅵ",description:"Reach A rank.",goal:23,progress:()=>Math.min(23,state.level),test:()=>state.level>=23},
-    {id:"national_hunter",name:"NATIONAL HUNTER",title:"National level",icon:"Ⅶ",description:"Reach National Level.",goal:56,progress:()=>Math.min(56,state.level),test:()=>state.level>=56},
-    {id:"unbreakable",name:"UNBREAKABLE",title:"A month of consistency",icon:"Ⅷ",description:"Log activity on 20 different days within a 30-day period. Rest and recovery days are part of the plan.",goal:20,progress:()=>Math.min(20,recentActiveDays(30)),test:()=>recentActiveDays(30)>=20}
-  ];
-  function checkAchievements() {
-    let newly=[]; state.earnedAchievements=state.earnedAchievements||{};
-    ACHIEVEMENTS.forEach(a=>{if(!state.earnedAchievements[a.id]&&a.test()){state.earnedAchievements[a.id]={earnedAt:new Date().toISOString()};newly.push(a);}});
-    return newly;
-  }
-  function achievementCard(a) {
-    const earned=!!state.earnedAchievements[a.id],p=a.progress(),percent=Math.round(p/a.goal*100);
-    return `<article class="achievement-card ${earned?"achievement-earned":"achievement-locked"}"><div class="achievement-card-top"><span class="achievement-icon">${a.icon}</span><span class="achievement-state">${earned?"✓ EARNED":"LOCKED"}</span></div><h3>${escapeHtml(a.name)}</h3><b class="achievement-title">${escapeHtml(a.title)}</b><p>${escapeHtml(a.description)}</p><div class="achievement-progress"><div><span>${earned?"MILESTONE COMPLETE":"PROGRESS"}</span><b>${earned?"100":percent}%</b></div><div class="progress-track"><i style="width:${earned?100:percent}%"></i></div></div></article>`;
-  }
-  function renderAchievements() {
-    const earned=ACHIEVEMENTS.filter(a=>state.earnedAchievements[a.id]).length;
-    if ($("achievement-count")) $("achievement-count").textContent=`${earned} / ${ACHIEVEMENTS.length} EARNED`;
-    if ($("achievement-summary-count")) $("achievement-summary-count").textContent=earned;
-    if ($("achievement-grid")) $("achievement-grid").innerHTML=ACHIEVEMENTS.map(achievementCard).join("");
-    if ($("dashboard-achievements")) {
-      const featured=ACHIEVEMENTS.slice(0,4);
-      $("dashboard-achievements").innerHTML=featured.map(a=>`<div class="achievement-mini ${state.earnedAchievements[a.id]?"earned":""}"><span>${a.icon}</span><b>${escapeHtml(a.name)}</b><small>${state.earnedAchievements[a.id]?"EARNED":`${Math.round(a.progress()/a.goal*100)}%`}</small></div>`).join("");
+  $("#profile-status").textContent = data.length ? "" : "This creator hasn't posted yet.";
+  const cards = await Promise.all(data.map(p => renderCard(p, (p.talent_likes || []).length)));
+  cards.forEach(c => host.appendChild(c));
+}
+
+/* ============================================================
+   12. UPLOAD
+   ============================================================ */
+function bindUpload() {
+  $("#btn-upload").addEventListener("click", () => {
+    $("#upload-form").reset();
+    $("#preview").hidden = true; $("#preview").innerHTML = "";
+    $("#btn-publish").disabled = true;
+    setMsg($("#upload-msg"), "");
+    state.pendingFile = null; state.pendingKind = null; state.pendingDuration = null;
+    openModal("upload-modal");
+  });
+
+  const dz = $("#dropzone"), fi = $("#up-file");
+  dz.addEventListener("click", () => fi.click());
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("dragover");
+    const f = e.dataTransfer.files?.[0]; if (f) handleSelectedFile(f);
+  });
+  fi.addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleSelectedFile(f); });
+
+  $("#upload-form").addEventListener("submit", submitUpload);
+}
+
+async function handleSelectedFile(file) {
+  const msg = $("#upload-msg");
+  setMsg(msg, "");
+  state.pendingFile = null; state.pendingKind = null; state.pendingDuration = null;
+  $("#btn-publish").disabled = true;
+  $("#preview").hidden = true; $("#preview").innerHTML = "";
+
+  let kind = null;
+  if (IMAGE_TYPES.includes(file.type)) kind = "image";
+  else if (VIDEO_TYPES.includes(file.type)) kind = "video";
+  else { setMsg(msg, "Unsupported file type.", "error"); return; }
+
+  if (file.size > MAX_BYTES) { setMsg(msg, "File exceeds 50 MB.", "error"); return; }
+
+  let duration = null;
+  if (kind === "video") {
+    try { duration = await getVideoDuration(file); }
+    catch { setMsg(msg, "Could not read video duration.", "error"); return; }
+    if (duration > MAX_VIDEO_SECONDS + 0.5) {
+      setMsg(msg, `Video is ${duration.toFixed(1)}s. Max 30s.`, "error"); return;
     }
   }
-  function evaluateAndNotify() { const newly=checkAchievements(); renderAchievements(); return newly; }
-  function renderProgression() {
-    syncProgress();const levelXp=state.xp%250,pct=Math.round(levelXp/250*100);
-    ["profile-rank","rank-value"].forEach(id=>{if($(id))$(id).textContent=state.rank;});
-    $("profile-level").textContent=String(state.level).padStart(2,"0");$("profile-xp").textContent=state.xp.toLocaleString();$("streak-value").textContent=getStreak();
-    $("level-xp-label").textContent=`${levelXp} / 250 XP TO NEXT LEVEL`;$ ("level-xp-percent").textContent=`${pct}%`;$("level-xp-bar").style.width=`${pct}%`;
-    const currentIndex=RANKS.findIndex(r=>r.name===state.rank),next=RANKS[currentIndex+1];$("next-rank-label").textContent=next?`NEXT: ${next.name} · LV ${next.min}`:"TOP RANK REACHED";
-    $("rank-ladder").innerHTML=RANKS.map(r=>`<div class="rank-step ${r.name===state.rank?"current":state.level>r.max?"passed":""}">${r.name}<small>${r.min===56?"56+":`${r.min}–${r.max}`}</small></div>`).join("");
-    const history=(state.activityHistory||[]).slice().reverse().slice(0,5);
-    $("activity-history").innerHTML=history.length?history.map(a=>`<div class="activity-row"><span>${escapeHtml(a.title)}<small> · ${escapeHtml(a.kind)}</small></span><b>+${Number(a.xp)||0} XP</b></div>`).join(""):'<p class="muted">Your completed missions will appear here.</p>';
-    renderAchievements();
-  }
-  function completeMission(id) {
-    const mission=state.missions.find(m=>m.id===id);if(!mission||mission.done)return;
-    mission.done=true;const reward=missionReward(mission);recordActivity(mission.name,reward,"MISSION",{exercise:mission.name,target:Number(mission.target)||0,unit:mission.unit||"reps",sets:Number(mission.sets)||1});
-    const allDone=state.missions.length>0&&state.missions.every(m=>m.done);
-    if(allDone) recordActivity(`${state.plan?.name||"Workout"} completed`,0,"SESSION");
-    const newly=evaluateAndNotify();saveState();notify(newly.length?`ACHIEVEMENT EARNED: ${newly[0].name}`:`Mission recorded. +${reward} XP`);
-  }
-  function renderMissions() {
-    $("mission-date").textContent=dateLabel();const host=$("mission-list");
-    if(!state.plan||!state.missions.length){host.innerHTML='<div class="empty-state">Choose a workout plan to generate your missions.<br><br><button class="secondary-btn" id="go-choose">CHOOSE WORKOUT</button></div>';$("go-choose").addEventListener("click",()=>go("workouts"));return;}
-    host.innerHTML=state.missions.map(m=>{const reward=missionReward(m),difficulty=(m.difficulty||difficultyFor(m.name,m.target,m.unit)).toUpperCase();return `<article class="mission-card"><div><h3>${escapeHtml(m.name)}</h3><p>${m.sets} set${m.sets>1?"s":""} · Target ${m.target} ${escapeHtml(m.unit)} · <span class="difficulty-label ${difficulty.toLowerCase()}">${difficulty}</span> · +${reward} XP</p></div><div class="mission-actions"><span class="mission-count">${m.done?"CLEARED":`${m.target} ${escapeHtml(m.unit)}`}</span><button class="complete-btn ${m.done?"done":""}" data-mission="${m.id}" ${m.done?"disabled":""}>${m.done?"✓ COMPLETED":"MARK COMPLETE"}</button></div></article>`;}).join("");
-    host.querySelectorAll("[data-mission]").forEach(b=>b.addEventListener("click",()=>completeMission(b.dataset.mission)));
-  }
-  function renderPlan() {
-    const active=$("active-plan");if(!state.plan){active.classList.add("hidden");return;}active.classList.remove("hidden");$("active-plan-name").textContent=state.plan.name;
-    $("plan-details").innerHTML=state.missions.map(m=>`<div class="plan-row"><span>${escapeHtml(m.name)}</span><span>${m.target} ${escapeHtml(m.unit)} · ${m.sets} set(s) · ${missionReward(m)} XP</span></div>`).join("");
-    $("today-plan-title").textContent=state.plan.name;$("today-plan-desc").textContent=`${state.missions.length} training missions configured.`;
-  }
-  function renderDashboard() {
-    $("rank-value").textContent=state.rank;$("level-value").textContent=String(state.level).padStart(2,"0");$("xp-value").textContent=state.xp;$("cleared-value").textContent=state.cleared;
-    $("xp-bar").style.width=`${(state.xp%250)/250*100}%`;const total=state.missions.length,done=state.missions.filter(m=>m.done).length,pct=total?Math.round(done/total*100):0;
-    $("today-percent").textContent=`${pct}%`;$("today-bar").style.width=`${pct}%`;
-    if(!state.plan){$("today-plan-title").textContent="No active plan";$("today-plan-desc").textContent="Choose a default plan or create your own training schedule.";}
-  }
-  function renderRunning() {
-    const distance=Number(state.runDistance||0),target=Number(state.runTarget||0.5),pct=target?Math.min(100,distance/target*100):0;
-    $("run-distance-display").textContent=distance.toFixed(2);$("run-target-display").textContent=`${target.toFixed(2)} km`;$("run-bar").style.width=`${pct}%`;
-    const steps=Number($("run-steps").value||0);$("run-steps-display").textContent=steps?steps.toLocaleString():"Not entered";$("run-status").textContent=pct>=100?"TARGET REACHED":distance>0?"IN PROGRESS":"NOT STARTED";
-    $("run-distance").value=distance;$("run-history").innerHTML=state.runHistory.length?state.runHistory.slice().reverse().slice(0,6).map(r=>`<div class="history-item"><span>${escapeHtml(r.date)}</span><b>${Number(r.distance).toFixed(2)} km</b></div>`).join(""):'<p class="muted">No runs recorded yet.</p>';
-  }
-  $("save-run").addEventListener("click",()=>{
-    const distance=Number($("run-distance").value),steps=Number($("run-steps").value||0);
-    if(!Number.isFinite(distance)||distance<0||distance>100)return notify("Enter a valid distance.");
-    state.runDistance=distance;
-    if(distance>=state.runTarget&&state.runTarget>0){
-      state.runHistory.push({date:dateLabel(),dateKey:localDateKey(),distance,steps});const reward=state.runTarget<=1?10:state.runTarget<=3?12:15;
-      recordActivity(`Run · ${distance.toFixed(2)} km`,reward,"RUN",{distance,steps});state.runDistance=0;const newly=evaluateAndNotify();notify(newly.length?`ACHIEVEMENT EARNED: ${newly[0].name}`:`Running target reached. +${reward} XP`);
-    } else notify("Running progress saved.");
-    saveState();
+
+  const url = URL.createObjectURL(file);
+  const prev = $("#preview");
+  prev.hidden = false;
+  prev.innerHTML = kind === "video" ? `<video controls src="${url}"></video>` : `<img src="${url}" alt="preview"/>`;
+
+  state.pendingFile = file; state.pendingKind = kind; state.pendingDuration = duration;
+  $("#btn-publish").disabled = false;
+  setMsg(msg, "Ready to publish.", "ok");
+}
+
+function getVideoDuration(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () => {
+      const d = v.duration; URL.revokeObjectURL(url);
+      Number.isFinite(d) ? resolve(d) : reject(new Error("bad duration"));
+    };
+    v.onerror = () => { URL.revokeObjectURL(url); reject(new Error("load error")); };
+    v.src = url;
   });
-  let analyticsRange = "week";
-  function dateFromKey(key) { const [y,m,d]=String(key||"").split("-").map(Number); return new Date(y,m-1,d); }
-  function dateKeyOffset(offset) { const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-offset);return localDateKey(d); }
-  function renderAnalytics() {
-    const activities=Array.isArray(state.activityHistory)?state.activityHistory:[];
-    const runs=Array.isArray(state.runHistory)?state.runHistory:[];
-    const missionActivities=activities.filter(a=>a.kind==="MISSION");
-    const runActivities=activities.filter(a=>a.kind==="RUN");
-    const totalXp=activities.reduce((sum,a)=>sum+(Number(a.xp)||0),0);
-    const totalDistance=runs.reduce((sum,r)=>sum+(Number(r.distance)||0),0);
-    const activeDays=new Set(activities.map(a=>a.date).filter(Boolean)).size;
-    $("analytics-total-xp").textContent=totalXp.toLocaleString();
-    $("analytics-missions").textContent=missionActivities.length.toLocaleString();
-    $("analytics-distance").textContent=`${totalDistance.toFixed(2)} km`;
-    $("analytics-days").textContent=activeDays.toLocaleString();
+}
 
-    const count=analyticsRange==="week"?7:30;
-    const points=[];
-    for(let i=count-1;i>=0;i--){const key=dateKeyOffset(i);const dayItems=activities.filter(a=>a.date===key);points.push({key,label:dateFromKey(key).toLocaleDateString(undefined,{weekday:count===7?"short":undefined,day:count===30?"numeric":undefined,month:count===30?"short":undefined}),xp:dayItems.reduce((s,a)=>s+(Number(a.xp)||0),0),missions:dayItems.filter(a=>a.kind==="MISSION").length});}
-    $("analytics-chart-title").textContent=count===7?"LAST 7 DAYS":"LAST 30 DAYS";
-    const max=Math.max(10,...points.map(p=>p.xp));
-    const bars=points.map((p,i)=>{const h=Math.max(p.xp?5:2,p.xp/max*100);const show=count===7||i%5===0||i===points.length-1;return `<div class="analytics-bar-wrap" title="${p.key}: ${p.xp} XP"><div class="analytics-bar-value">${p.xp||""}</div><div class="analytics-bar" style="height:${h}%"></div><small>${show?escapeHtml(p.label):""}</small></div>`;}).join("");
-    $("analytics-chart").innerHTML=`<div class="analytics-y-label"><span>${max} XP</span><span>${Math.round(max/2)} XP</span><span>0 XP</span></div><div class="analytics-bars" style="grid-template-columns:repeat(${points.length},minmax(0,1fr))">${bars}</div>`;
+async function submitUpload(e) {
+  e.preventDefault();
+  const msg = $("#upload-msg"), btn = $("#btn-publish");
+  if (!state.pendingFile) { setMsg(msg, "Select a file first.", "error"); return; }
 
-    const exerciseMap={};
-    missionActivities.forEach(a=>{const d=a.details||{};const name=d.exercise||a.title;exerciseMap[name]=(exerciseMap[name]||0)+1;});
-    const exerciseRows=Object.entries(exerciseMap).sort((a,b)=>b[1]-a[1]).slice(0,8);
-    $("exercise-breakdown").innerHTML=exerciseRows.length?exerciseRows.map(([name,n])=>`<div class="analytics-list-row"><span>${escapeHtml(name)}</span><b>${n} ${n===1?"MISSION":"MISSIONS"}</b></div>`).join(""):'<p class="muted">Complete missions to build your exercise history.</p>';
+  const title = $("#up-title").value.trim();
+  const caption = $("#up-caption").value.trim();
+  const category = $("#up-category").value;
+  if (!title || !category) { setMsg(msg, "Title and category required.", "error"); return; }
 
-    const bestRun=runs.reduce((best,r)=>Math.max(best,Number(r.distance)||0),0);
-    const xpByDay={};activities.forEach(a=>{if(a.date)xpByDay[a.date]=(xpByDay[a.date]||0)+(Number(a.xp)||0);});const bestDay=Object.entries(xpByDay).reduce((best,[key,xp])=>xp>best.xp?{key,xp}:best,{xp:0,key:""});
-    const bestExercise=exerciseRows[0];
-    const records=[ ["LONGEST SAVED RUN",`${bestRun.toFixed(2)} km`], ["MOST XP IN A DAY",`${bestDay.xp} XP`], ["MOST RECORDED EXERCISE",bestExercise?`${bestExercise[0]} · ${bestExercise[1]} times`:"Not recorded yet"], ["HIGHEST RANK",state.rank] ];
-    $("personal-records").innerHTML=records.map(([label,value])=>`<div class="analytics-list-row"><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></div>`).join("");
+  btn.disabled = true;
+  setMsg(msg, "Uploading…");
 
-    const timeline=activities.slice().reverse().slice(0,15);
-    $("analytics-timeline").innerHTML=timeline.length?timeline.map(a=>`<div class="timeline-row"><span class="timeline-dot ${a.kind==="RUN"?"run":a.kind==="SESSION"?"session":""}"></span><div><b>${escapeHtml(a.title)}</b><small>${escapeHtml(a.date||"")} · ${escapeHtml(a.kind||"ACTIVITY")}</small></div><strong>+${Number(a.xp)||0} XP</strong></div>`).join(""):'<p class="muted">Your recorded activities will appear here.</p>';
+  const ext = (state.pendingFile.name.split(".").pop() || "bin").toLowerCase();
+  const folder = state.pendingKind === "video" ? "videos" : "images";
+  const path = `${folder}/${state.user.id}/${crypto.randomUUID()}.${ext}`;
+
+  const { error: upErr } = await supabase.storage.from("talent-media").upload(path, state.pendingFile, {
+    contentType: state.pendingFile.type, upsert: false, cacheControl: "3600",
+  });
+  if (upErr) {
+    console.error(upErr); setMsg(msg, "Upload failed: " + upErr.message, "error");
+    btn.disabled = false; return;
   }
-  document.querySelectorAll("[data-analytics-range]").forEach(b=>b.addEventListener("click",()=>{analyticsRange=b.dataset.analyticsRange;document.querySelectorAll("[data-analytics-range]").forEach(x=>x.classList.toggle("active",x===b));renderAnalytics();}));
 
-  const boards={global:[["01","NOVA","88","8,450"],["02","SHADOW","76","7,920"],["03","VORTEX","64","6,780"],["04","PHANTOM","51","5,410"],["05","PLAYER","01","0"]],country:[["01","NOVA IN","88","8,450"],["02","SHADOW IN","76","7,920"],["03","VORTEX IN","64","6,780"],["04","PHANTOM IN","51","5,410"],["05","PLAYER","01","0"]],weekly:[["01","NOVA","12","1,450"],["02","VORTEX","10","1,120"],["03","SHADOW","09","980"],["04","PHANTOM","07","710"],["05","PLAYER","01","0"]],monthly:[["01","SHADOW","22","3,420"],["02","NOVA","20","3,150"],["03","VORTEX","18","2,870"],["04","PHANTOM","15","2,110"],["05","PLAYER","01","0"]]};
-  function renderBoard(type="global"){ $("leader-rows").innerHTML=boards[type].map(row=>`<div class="leader-row"><div class="leader-person"><span class="leader-rank">#${row[0]}</span><span class="leader-avatar">${row[1][0]}</span><span><b>${row[1]}</b><small>${row[1]==="PLAYER"?"Your local profile":"Demo player"}</small></span></div><span class="leader-level">LV ${row[2]}</span><span class="leader-xp">${row[3]} XP</span></div>`).join(""); }
-  document.querySelectorAll("[data-board]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-board]").forEach(x=>x.classList.toggle("active",x===b));renderBoard(b.dataset.board);}));
-  function renderAll(){syncProgress();renderDashboard();renderMissions();renderPlan();renderRunning();renderProgression();}
-  // Migrate existing players: rank and XP remain intact; achievements are evaluated from their saved history.
-  syncProgress();checkAchievements();$("today-label").textContent=dateLabel();renderBoard();renderAll();
-})();
+  setMsg(msg, "Saving post…");
+  const { error: insErr } = await supabase.from("talent_posts").insert({
+    user_id: state.user.id, title, caption: caption || null, category,
+    media_path: path, media_type: state.pendingKind,
+    media_size: state.pendingFile.size,
+    video_duration: state.pendingKind === "video" ? state.pendingDuration : null,
+  });
+  if (insErr) {
+    console.error(insErr);
+    await supabase.storage.from("talent-media").remove([path]);
+    setMsg(msg, "Could not save post: " + insErr.message, "error");
+    btn.disabled = false; return;
+  }
+
+  setMsg(msg, "Published!", "ok");
+  closeModal("upload-modal");
+  resetFeed(); await loadFeed();
+}
+
+/* ============================================================
+   13. MISC
+   ============================================================ */
+function bindModalCloseButtons() {
+  $$("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+  $$(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeModal(m.id); }));
+}
+
+/* ============================================================
+   14. BOOT — inherit session, gate if none
+   ============================================================ */
+async function boot() {
+  if (!SUPABASE_URL.startsWith("http") || SUPABASE_ANON_KEY.length < 20) {
+    alert("Supabase config missing. Edit talent.js CONFIG block.");
+    return;
+  }
+
+  bindFeedControls();
+  bindCommentForm();
+  bindUpload();
+  bindModalCloseButtons();
+
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-creator]");
+    if (!b) return;
+    openCreatorProfile(b.dataset.creator, b.querySelector("span:last-child")?.textContent || "");
+  });
+
+  // React to login/logout on the main app instantly
+  supabase.auth.onAuthStateChange(async (event, session) => {
+    if (event === "SIGNED_OUT" || !session) { showGate(); return; }
+    if (!state.user || state.user.id !== session.user.id) await enterApp(session);
+  });
+
+  // Initial session check
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) await enterApp(session);
+  else showGate();
+}
+
+document.addEventListener("DOMContentLoaded", boot);
