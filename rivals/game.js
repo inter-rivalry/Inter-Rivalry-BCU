@@ -360,19 +360,24 @@ function buildHumanoid(color) {
 
   const model = SkeletonUtils.clone(modelBase);
 
-  const box = new THREE.Box3().setFromObject(model);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  
-  const targetHeight = 1.8;
-  const scaleFactor = targetHeight / size.y;
-  model.scale.setScalar(scaleFactor);
+ model.updateMatrixWorld(true);
 
-  model.position.y = -(box.min.y * scaleFactor);
-  model.position.x = -(center.x * scaleFactor);
-  model.position.z = -(center.z * scaleFactor);
-  model.rotation.y = Math.PI; 
+const box = new THREE.Box3().setFromObject(model);
+const size = box.getSize(new THREE.Vector3());
+const center = box.getCenter(new THREE.Vector3());
 
+const targetHeight = 1.8;
+const safeHeight = Math.max(size.y, 0.0001);
+const scaleFactor = targetHeight / safeHeight;
+
+model.scale.multiplyScalar(scaleFactor);
+
+model.position.x -= center.x * scaleFactor;
+model.position.y -= box.min.y * scaleFactor;
+model.position.z -= center.z * scaleFactor;
+
+model.updateMatrixWorld(true);
+model.rotation.y = Math.PI;
   // Team colour is restricted to clothing materials. Keep skin/face peach,
   // hair black, and preserve any material that cannot be identified safely.
   const clothingMat = new THREE.MeshStandardMaterial({ color: teamColor, emissive: teamColor, emissiveIntensity: 0.12, roughness: 0.78, metalness: 0.01, side: THREE.DoubleSide, toneMapped: false });
