@@ -341,10 +341,66 @@ loader.load('rivals-soldier-blue.glb', (gltf) => {
   console.error("❌ Failed to load character.glb. Using block fallback.", error);
 });
 
+function addThirdPersonTeamGear(group, color) {
+  // Visible team armour + a compact rifle for every non-local character.
+  // These are attached to the character root, so they follow its movement/yaw.
+  const accent = new THREE.MeshStandardMaterial({
+    color, emissive: color, emissiveIntensity: 0.32,
+    metalness: 0.48, roughness: 0.34
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x101722, metalness: 0.72, roughness: 0.36
+  });
+  const glow = new THREE.MeshBasicMaterial({ color });
+
+  const plate = (name, size, pos, material, rot = null) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    mesh.name = name;
+    mesh.position.set(...pos);
+    if (rot) mesh.rotation.set(...rot);
+    group.add(mesh);
+    return mesh;
+  };
+
+  // Chest/shoulder accents remain visible even when the GLB uses one
+  // combined mesh/material that cannot be recoloured by semantic name.
+  plate("team-chest-armour", [0.48, 0.28, 0.075], [0, 1.18, -0.255], accent);
+  plate("team-chest-stripe", [0.34, 0.045, 0.018], [0, 1.18, -0.299], glow);
+  plate("team-left-shoulder", [0.20, 0.14, 0.22], [-0.34, 1.38, -0.015], accent, [0, 0, -0.18]);
+  plate("team-right-shoulder", [0.20, 0.14, 0.22], [0.34, 1.38, -0.015], accent, [0, 0, 0.18]);
+
+  // Stylised third-person rifle, positioned across the character's front.
+  const rifle = new THREE.Group();
+  rifle.name = "RIVALS_THIRD_PERSON_RIFLE";
+  rifle.position.set(0.34, 1.02, -0.27);
+  rifle.rotation.x = -0.06;
+  group.add(rifle);
+
+  const gunPart = (name, geometry, material, pos, rot = null) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.position.set(...pos);
+    if (rot) mesh.rotation.set(...rot);
+    rifle.add(mesh);
+    return mesh;
+  };
+  gunPart("rifle-receiver", new THREE.BoxGeometry(0.13, 0.14, 0.43), dark, [0, 0, 0]);
+  gunPart("rifle-upper-rail", new THREE.BoxGeometry(0.105, 0.035, 0.34), accent, [0, 0.085, -0.015]);
+  gunPart("rifle-barrel", new THREE.CylinderGeometry(0.027, 0.027, 0.38, 8), dark, [0, 0.005, -0.39], [Math.PI / 2, 0, 0]);
+  gunPart("rifle-muzzle", new THREE.CylinderGeometry(0.045, 0.045, 0.075, 8), accent, [0, 0.005, -0.59], [Math.PI / 2, 0, 0]);
+  gunPart("rifle-stock", new THREE.BoxGeometry(0.105, 0.12, 0.22), dark, [0, -0.015, 0.29]);
+  gunPart("rifle-grip", new THREE.BoxGeometry(0.075, 0.18, 0.085), dark, [0, -0.13, 0.08], [-0.18, 0, 0]);
+  gunPart("rifle-magazine", new THREE.BoxGeometry(0.085, 0.20, 0.12), dark, [0, -0.16, -0.04], [-0.12, 0, 0]);
+  gunPart("rifle-sight", new THREE.BoxGeometry(0.075, 0.075, 0.10), accent, [0, 0.15, -0.08]);
+  rifle.userData.teamAccent = accent;
+  group.userData.thirdPersonRifle = rifle;
+}
+
 function buildHumanoid(color) {
   const g = new THREE.Group();
   const teamColor = new THREE.Color(color);
   const hitParts = [];
+  addThirdPersonTeamGear(g, color);
 
   if (!modelLoaded || !modelBase) {
     // Stable fallback: team colors stay visible even on slower devices where the GLB
@@ -360,24 +416,19 @@ function buildHumanoid(color) {
 
   const model = SkeletonUtils.clone(modelBase);
 
- model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  
+  const targetHeight = 1.8;
+  const scaleFactor = targetHeight / size.y;
+  model.scale.setScalar(scaleFactor);
 
-const box = new THREE.Box3().setFromObject(model);
-const size = box.getSize(new THREE.Vector3());
-const center = box.getCenter(new THREE.Vector3());
+  model.position.y = -(box.min.y * scaleFactor);
+  model.position.x = -(center.x * scaleFactor);
+  model.position.z = -(center.z * scaleFactor);
+  model.rotation.y = Math.PI; 
 
-const targetHeight = 1.8;
-const safeHeight = Math.max(size.y, 0.0001);
-const scaleFactor = targetHeight / safeHeight;
-
-model.scale.multiplyScalar(scaleFactor);
-
-model.position.x -= center.x * scaleFactor;
-model.position.y -= box.min.y * scaleFactor;
-model.position.z -= center.z * scaleFactor;
-
-model.updateMatrixWorld(true);
-model.rotation.y = Math.PI;
   // Team colour is restricted to clothing materials. Keep skin/face peach,
   // hair black, and preserve any material that cannot be identified safely.
   const clothingMat = new THREE.MeshStandardMaterial({ color: teamColor, emissive: teamColor, emissiveIntensity: 0.12, roughness: 0.78, metalness: 0.01, side: THREE.DoubleSide, toneMapped: false });
