@@ -11,6 +11,12 @@
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
 
+  // Fix health if stuck below 0
+  if (mainData.inventory.health <= 0) {
+    mainData.inventory.health = 100;
+    DungeonSave.writeMain(mainData);
+  }
+
   save.collectedBubbles = Array.isArray(save.collectedBubbles) ? save.collectedBubbles : [];
   save.collectedTreasures = Array.isArray(save.collectedTreasures) ? save.collectedTreasures : [];
   save.activatedSwitches = Array.isArray(save.activatedSwitches) ? save.activatedSwitches : [];
@@ -47,14 +53,19 @@
   function spawnEnemies() {
     enemies = [];
     if (floor.id === 2) {
-      // Spawn 5 crystal slimes on Floor 2
-      for(let i=0; i<5; i++) {
+      // Spawn 8 slimes
+      for(let i=0; i<8; i++) {
         let ex, ey;
+        let attempts = 0;
         do {
           ex = Math.floor(Math.random() * (floor.map[0].length - 4)) + 2;
           ey = Math.floor(Math.random() * (floor.map.length - 4)) + 2;
-        } while (floor.map[ey][ex] === "#" || Math.abs(ex - player.x) < 3 || Math.abs(ey - player.y) < 3);
-        enemies.push({ x: ex, y: ey, hp: 3, maxHp: 3, type: "slime" });
+          attempts++;
+        } while ((floor.map[ey][ex] === "#" || Math.abs(ex - player.x) < 4 || Math.abs(ey - player.y) < 4) && attempts < 100);
+        
+        if (floor.map[ey][ex] !== "#") {
+          enemies.push({ x: ex, y: ey, hp: 3, maxHp: 3, type: "slime" });
+        }
       }
     }
   }
@@ -65,7 +76,7 @@
     lastEnemyMove = performance.now();
 
     enemies.forEach(e => {
-      // 1. Move towards player
+      // Move towards player
       if (Math.abs(e.x - player.x) > Math.abs(e.y - player.y)) {
         if (e.x < player.x && floor.map[e.y][e.x+1] !== "#") e.x++;
         else if (e.x > player.x && floor.map[e.y][e.x-1] !== "#") e.x--;
@@ -74,18 +85,16 @@
         else if (e.y > player.y && floor.map[e.y-1][e.x] !== "#") e.y--;
       }
 
-      // 2. Check collision AFTER moving
+      // Check if slime landed on player
       if (e.x === player.x && e.y === player.y) {
         mainData.inventory.health -= 10;
         DungeonSave.writeMain(mainData);
         showToast("Slime attacked! -10 HP");
         updateHud();
         
-        // Bounce the player back so they don't get stuck inside the slime
+        // Bounce player back
         let kx = player.x + (player.x > e.x ? 1 : -1);
         let ky = player.y + (player.y > e.y ? 1 : -1);
-        
-        // Only bounce if the spot is empty
         if (floor.map[ky][kx] !== "#") { 
           player.x = kx; 
           player.y = ky; 
@@ -93,12 +102,16 @@
       }
     });
   }
-    
+
+  // --- SOUND ---
+  const popSound = new Audio("../pop.mp3"); // Assuming pop.mp3 is in the main folder
+  popSound.volume = 0.5;
+
   // --- IMAGES ---
   const chestImage = new Image(); chestImage.src = "images/chest.png";
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
-  const slimeImage = new Image(); slimeImage.src = "images/boss-slime.png"; // Change this to your exact filename
+  const slimeImage = new Image(); slimeImage.src = "images/slime.png"; // Your custom slime image
 
   let sprite = new Image();
   let walkSprites = [];
@@ -201,7 +214,6 @@
   }
 
   function drawStairs(x, y) {
-    // Only show stairs if no enemies left
     if (enemies.length > 0) {
       ctx.fillStyle = "#ff6b6b"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "center";
       ctx.fillText("Defeat all monsters first!", x, y - 80);
@@ -329,35 +341,32 @@
     });
   }
 
-    function drawEnemies() {
+  function drawEnemies() {
     enemies.forEach(e => {
       const p = screenPoint(e.x + .5, e.y + .5, 5);
       ctx.save();
       ctx.translate(p.x, p.y);
       
-      // If your image is loaded, draw it
-      if (slimeImage.complete && slimeImage.naturalWidth > 0) {
-        const w = 70; // Adjust size
-        const h = 70; 
-        ctx.drawImage(slimeImage, -w/2, -h + 15, w, h);
+      if (slimeImage.complete && slimeImage.naturalWidth) {
+        // Big slime image
+        const w = 100, h = 100; 
+        ctx.drawImage(slimeImage, -w/2, -h + 20, w, h);
       } else {
         // Fallback purple blob
         ctx.fillStyle = "#9b59b6";
-        ctx.beginPath(); ctx.ellipse(0, 10, 20, 15, 0, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, 10, 30, 20, 0, Math.PI, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-6, 0, 4, 0, Math.PI*2); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(-6, 0, 2, 0, Math.PI*2); ctx.arc(6, 0, 2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-8, -2, 5, 0, Math.PI*2); ctx.arc(8, -2, 5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(-8, -2, 2, 0, Math.PI*2); ctx.arc(8, -2, 2, 0, Math.PI*2); ctx.fill();
       }
       
       // HP Bar
-      ctx.fillStyle = "#e74c3c"; ctx.fillRect(-15, -20, 30, 5);
-      ctx.fillStyle = "#2ecc71"; ctx.fillRect(-15, -20, 30 * (e.hp / e.maxHp), 5);
+      ctx.fillStyle = "#e74c3c"; ctx.fillRect(-20, -30, 40, 6);
+      ctx.fillStyle = "#2ecc71"; ctx.fillRect(-20, -30, 40 * (e.hp / e.maxHp), 6);
       
       ctx.restore();
     });
   }
-      
-    
 
   function drawPlayer() {
     const p = screenPoint(player.x + .5, player.y + .5, 0);
@@ -458,6 +467,10 @@
     $("floor-progress-label").textContent = `FLOOR ${floor.id} / ${floors.length}`;
     $("progress-fill").style.width = `${floor.id / floors.length * 100}%`;
     $("objective").textContent = floor.description;
+    
+    // Show Attack Button if a slime is adjacent
+    let showAttack = enemies.some(e => Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1);
+    $("btn-attack").style.display = showAttack ? "block" : "none";
   }
 
   function saveAll() {
@@ -491,6 +504,11 @@
   function startBubblePop(index) {
     const popKey = `${floor.id}:${index}`;
     if (collected("bubble", index) || bubblePops.has(popKey)) return;
+    
+    // PLAY MP3
+    popSound.currentTime = 0;
+    popSound.play().catch(e => console.log("Audio play blocked:", e));
+    
     bubblePops.set(popKey, { popping: true, popAt: performance.now() });
   }
 
@@ -579,6 +597,23 @@
     }
   }, { passive: false });
 
+  // ATTACK BUTTON CLICK
+  $("btn-attack").addEventListener("pointerdown", e => {
+    e.preventDefault();
+    // Find adjacent slime and damage it
+    const targetEnemy = enemies.find(e => Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1);
+    if (targetEnemy) {
+      targetEnemy.hp -= 1;
+      showToast("Hit slime! -1 HP");
+      if (targetEnemy.hp <= 0) {
+        enemies = enemies.filter(e => e !== targetEnemy);
+        DungeonSave.addCrystals(2);
+        showToast("Slime defeated! +2 crystals");
+      }
+      updateHud();
+    }
+  });
+
   function move(dx, dy) {
     const now = performance.now();
     if (now - moveCooldown < 95) return;
@@ -613,19 +648,6 @@
     walkTimer = setTimeout(() => { player.moving = false; }, 150);
 
     player.dir = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down";
-
-    // Check for combat
-    const enemy = enemies.find(e => e.x === player.x && e.y === player.y);
-    if (enemy) {
-      enemy.hp -= 1;
-      showToast("Hit slime! -1 HP");
-      if (enemy.hp <= 0) {
-        enemies = enemies.filter(e => e !== enemy);
-        DungeonSave.addCrystals(2);
-        showToast("Slime defeated! +2 crystals");
-        updateHud();
-      }
-    }
 
     collectAt();
     saveAll();
