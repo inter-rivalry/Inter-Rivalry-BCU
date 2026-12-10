@@ -65,7 +65,7 @@
     },"Defeat all the slimes to unlock the stairs.",{
       start:[2,2], stairs:[22,22],
       walls:[
-        [5,5],[5,6],[6,5], // Crystal pillars
+        [5,5],[5,6],[6,5], 
         [10,4],[11,4],[10,5],
         [15,8],[16,8],[15,9],
         [8,12],[9,12],[8,13],
