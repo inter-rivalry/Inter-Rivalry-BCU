@@ -171,6 +171,9 @@ const COLORS = { blue: { hex: 0x168cff, name: 'BLUE TEAM' }, red: { hex: 0xff304
 
 const net = new Net();
 const audio = new AudioEngine();
+
+// Initialize ammo before ScopeHUD builds its HUD and reads the ammo value.
+let ammo = 12, reloadT = 0;
 const scopeHUD = new ScopeHUD({ getAmmo: () => ammo, getAmmoCapacity: () => 12 });
 
 let scene, camera, renderer, clock, raycaster;
@@ -179,7 +182,6 @@ let matchId = null;
 let running = false, paused = false, customizing = false;
 let practiceMode = false, practiceVariant = 'range';
 let health = 100, alive = true, respawnTimer = 0;
-let ammo = 12, reloadT = 0;
 let yaw = 0, pitch = 0, vy = 0, onGround = true;
 let mx = 0, my = 0, joyId = null, aimId = null;
 let lastX = 0, lastY = 0, fire = false, lastShot = 0, jump = false;
