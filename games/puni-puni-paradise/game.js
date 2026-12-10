@@ -15,7 +15,10 @@ const imgFruit = new Image(); imgFruit.src = 'images/fruit.png';
 const imgStaff = new Image(); imgStaff.src = 'images/staff.png';
 const imgSword = new Image(); imgSword.src = 'images/sword.png';
 const imgPortal = new Image(); imgPortal.src = 'images/dungeon_portal.png';
-
+  // --- SOUND ---
+  const popSound = new Audio("pop.mp3"); // Change to your exact filename
+  popSound.volume = 0.5; // Adjust volume (0.0 to 1.0)
+  
 const characters = [
   {id:'zen',  name:'ZEN',  element:'ice',  price:0,  color:'#2688e8'},
   {id:'luna', name:'LUNA', element:'fire', price:35, color:'#ff69b4'}
