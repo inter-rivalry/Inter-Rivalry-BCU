@@ -11,7 +11,7 @@
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
 
-  // Fix health if stuck below 0
+  // Reset health if below 0
   if (mainData.inventory.health <= 0) {
     mainData.inventory.health = 100;
     DungeonSave.writeMain(mainData);
@@ -112,8 +112,6 @@
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
   const slimeImage = new Image(); slimeImage.src = "images/slime.png"; // Your custom slime image
-  const popSound = new Audio("pop.mp3"); // Change to your exact filename
-  popSound.volume = 0.5;
 
   let sprite = new Image();
   let walkSprites = [];
@@ -350,11 +348,9 @@
       ctx.translate(p.x, p.y);
       
       if (slimeImage.complete && slimeImage.naturalWidth) {
-        // Big slime image
         const w = 100, h = 100; 
         ctx.drawImage(slimeImage, -w/2, -h + 20, w, h);
       } else {
-        // Fallback purple blob
         ctx.fillStyle = "#9b59b6";
         ctx.beginPath(); ctx.ellipse(0, 10, 30, 20, 0, Math.PI, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
@@ -469,10 +465,6 @@
     $("floor-progress-label").textContent = `FLOOR ${floor.id} / ${floors.length}`;
     $("progress-fill").style.width = `${floor.id / floors.length * 100}%`;
     $("objective").textContent = floor.description;
-    
-    // Show Attack Button if a slime is adjacent
-    let showAttack = enemies.some(e => Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1);
-    $("btn-attack").style.display = showAttack ? "block" : "none";
   }
 
   function saveAll() {
@@ -507,13 +499,12 @@
     const popKey = `${floor.id}:${index}`;
     if (collected("bubble", index) || bubblePops.has(popKey)) return;
     
-    // PLAY MP3 SOUND
     popSound.currentTime = 0;
     popSound.play().catch(e => console.log("Audio play blocked:", e));
     
     bubblePops.set(popKey, { popping: true, popAt: performance.now() });
   }
-  
+
   function collectAt() {
     floor.bubbles.forEach(([x, y], i) => {
       if (player.x === x && player.y === y && !collected("bubble", i)) startBubblePop(i);
@@ -599,23 +590,6 @@
     }
   }, { passive: false });
 
-  // ATTACK BUTTON CLICK
-  $("btn-attack").addEventListener("pointerdown", e => {
-    e.preventDefault();
-    // Find adjacent slime and damage it
-    const targetEnemy = enemies.find(e => Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1);
-    if (targetEnemy) {
-      targetEnemy.hp -= 1;
-      showToast("Hit slime! -1 HP");
-      if (targetEnemy.hp <= 0) {
-        enemies = enemies.filter(e => e !== targetEnemy);
-        DungeonSave.addCrystals(2);
-        showToast("Slime defeated! +2 crystals");
-      }
-      updateHud();
-    }
-  });
-
   function move(dx, dy) {
     const now = performance.now();
     if (now - moveCooldown < 95) return;
@@ -639,6 +613,21 @@
     if (!isWalkable(nx, ny)) {
       player.moving = false;
       pendingTarget = null;
+      return;
+    }
+
+    // ATTACK SLIME BY WALKING INTO IT
+    const enemy = enemies.find(e => e.x === nx && e.y === ny);
+    if (enemy) {
+      enemy.hp -= 1;
+      showToast("Hit slime! -1 HP");
+      if (enemy.hp <= 0) {
+        enemies = enemies.filter(e => e !== enemy);
+        DungeonSave.addCrystals(2);
+        showToast("Slime defeated! +2 crystals");
+        updateHud();
+      }
+      // Don't move into the slime's tile, just attack it
       return;
     }
 
