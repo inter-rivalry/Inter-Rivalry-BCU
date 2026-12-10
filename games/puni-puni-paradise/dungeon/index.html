@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,6 +7,11 @@
   <meta name="theme-color" content="#10152b">
   <title>Puni Puni Paradise — The Forgotten Sprout</title>
   <link rel="stylesheet" href="style.css">
+  <style>
+    #floor-menu[hidden] {
+      display: none !important;
+    }
+  </style>
 </head>
 <body>
   <main id="dungeon-shell">
@@ -14,12 +20,17 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">✦</span>
-        <div><strong>THE FORGOTTEN SPROUT</strong><small id="floor-name">Mossy Entrance · Floor 1</small></div>
+        <div>
+          <strong>THE FORGOTTEN SPROUT</strong>
+          <small id="floor-name">Mossy Entrance · Floor 1</small>
+        </div>
       </div>
+
       <div class="stats">
         <div class="stat"><span>♥</span><b id="health">100</b></div>
         <div class="stat crystal"><span>◆</span><b id="crystal">0</b></div>
       </div>
+
       <button id="btn-back-floor" class="exit-button" style="background:#5a4c73; margin-right:5px;" type="button">⬅ Floor</button>
       <button id="exit-button" class="exit-button" type="button">← Island</button>
     </header>
@@ -28,16 +39,20 @@
     <div class="toast" id="toast" role="status"></div>
 
     <div class="bottom-hud">
-      <div class="floor-progress"><span id="floor-progress-label">FLOOR 1 / 5</span><div class="progress-track"><i id="progress-fill"></i></div></div>
+      <div class="floor-progress">
+        <span id="floor-progress-label">FLOOR 1 / 5</span>
+        <div class="progress-track"><i id="progress-fill"></i></div>
+      </div>
       <div class="controls-hint">WASD / ARROWS · Tap controls to move</div>
     </div>
 
-    <!-- NEW: ATTACK BUTTON -->
-    <button id="btn-attack" style="display:none; position:absolute; right: 80px; bottom: 100px; z-index: 10; width: 70px; height: 70px; border-radius: 50%; background: #e74c3c; color: white; font-weight: bold; border: 3px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.5); font-size: 24px;">⚔️</button>
-
     <div class="touch-controls" aria-label="Movement controls">
       <button data-dir="up" aria-label="Move up">▲</button>
-      <div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move down">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>
+      <div>
+        <button data-dir="left" aria-label="Move left">◀</button>
+        <button data-dir="down" aria-label="Move down">▼</button>
+        <button data-dir="right" aria-label="Move right">▶</button>
+      </div>
     </div>
 
     <section id="floor-card" class="floor-card" hidden>
@@ -47,12 +62,11 @@
       <button id="card-close" type="button">Continue exploring</button>
     </section>
 
-    <!-- FLOOR SELECT MENU -->
-    <div id="floor-menu" hidden style="position:absolute; inset:0; z-index:100; background:rgba(0,0,0,0.8); display:flex; justify-content:center; align-items:center;">
+    <div id="floor-menu" hidden style="position:absolute; inset:0; z-index:100; background:rgba(0,0,0,0.8); justify-content:center; align-items:center;">
       <div style="background:linear-gradient(145deg, #29375c, #171d3b); padding:20px; border-radius:20px; border:2px solid #fff; width:80%; max-width:300px; text-align:center;">
         <h2 style="color:#fff0c6; margin-top:0;">Select Floor</h2>
         <div id="floor-menu-list" style="display:flex; flex-direction:column; gap:10px; margin:20px 0;"></div>
-        <button id="close-floor-menu" style="border:0; padding:10px 20px; border-radius:12px; background:#8d78d2; color:#fff; font-weight:bold;">Cancel</button>
+        <button id="close-floor-menu" type="button" style="border:0; padding:10px 20px; border-radius:12px; background:#8d78d2; color:#fff; font-weight:bold;">Cancel</button>
       </div>
     </div>
   </main>
