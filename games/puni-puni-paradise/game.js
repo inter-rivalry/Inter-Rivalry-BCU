@@ -266,20 +266,9 @@ function popAt(x,y){
   z.popping=true;
   z.popAt=performance.now();
 
-  if(soundOn){
-    try{
-      let ctxS = new (window.AudioContext||window.webkitAudioContext)();
-      let o=ctxS.createOscillator(),g=ctxS.createGain();
-      o.type='sine';
-      o.frequency.setValueAtTime(800, ctxS.currentTime);
-      o.frequency.exponentialRampToValueAtTime(150, ctxS.currentTime+0.15);
-      g.gain.setValueAtTime(0.2, ctxS.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ctxS.currentTime+0.2);
-      o.connect(g);
-      g.connect(ctxS.destination);
-      o.start();
-      o.stop(ctxS.currentTime+0.21);
-    }catch(e){}
+   if(soundOn){ 
+    popSound.currentTime = 0; // Reset to start if clicking fast
+    popSound.play().catch(e => console.log("Audio play blocked:", e));
   }
 
   setTimeout(()=>{
