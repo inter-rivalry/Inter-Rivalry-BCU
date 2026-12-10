@@ -112,6 +112,8 @@
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
   const slimeImage = new Image(); slimeImage.src = "images/slime.png"; // Your custom slime image
+  const popSound = new Audio("pop.mp3"); // Change to your exact filename
+  popSound.volume = 0.5;
 
   let sprite = new Image();
   let walkSprites = [];
@@ -505,13 +507,13 @@
     const popKey = `${floor.id}:${index}`;
     if (collected("bubble", index) || bubblePops.has(popKey)) return;
     
-    // PLAY MP3
+    // PLAY MP3 SOUND
     popSound.currentTime = 0;
     popSound.play().catch(e => console.log("Audio play blocked:", e));
     
     bubblePops.set(popKey, { popping: true, popAt: performance.now() });
   }
-
+  
   function collectAt() {
     floor.bubbles.forEach(([x, y], i) => {
       if (player.x === x && player.y === y && !collected("bubble", i)) startBubblePop(i);
