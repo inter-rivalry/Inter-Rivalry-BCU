@@ -1,17 +1,10 @@
 /* ============================================================
-   NEMORIS TALENT HUB — APPLICATION LOGIC (main-app integration)
-   ============================================================
-   Auth: inherits session from main NEMORIS app (same Supabase project).
-         No sign-up, no sign-in, no sign-out in this module.
-   Profiles: reuses public.profiles (full_name, id = auth.users.id).
-   Security: enforced by RLS (see supabase-setup.sql). No service key.
+   NEMORIS TALENT HUB — APPLICATION LOGIC
    ============================================================ */
 
-/* -------- 1. CONFIG -------- */
-const SUPABASE_URL      = "YOUR_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL      = "https://qfkxvflyzucvkeyucbzn.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Se88Rw_onDUYfnMHxogs2g_q6WGY_3T";
 
-/* -------- 2. CONSTANTS -------- */
 const MAX_BYTES         = 50 * 1024 * 1024;
 const MAX_VIDEO_SECONDS = 30;
 const PAGE_SIZE         = 12;
@@ -19,10 +12,9 @@ const SIGNED_URL_TTL    = 60 * 60;
 const IMAGE_TYPES = ["image/jpeg","image/png","image/webp","image/gif"];
 const VIDEO_TYPES = ["video/mp4","video/webm","video/quicktime"];
 
-/* -------- 3. CLIENT -------- */
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabase = window.__nemorisTalentHub?.supabase
+  || (window.__nemorisTalentHub = window.__nemorisTalentHub || { supabase: window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) }).supabase;
 
-/* -------- 4. STATE -------- */
 const state = {
   user: null,
   profile: null,
@@ -38,7 +30,6 @@ const state = {
   activeCommentPostId: null,
 };
 
-/* -------- 5. HELPERS -------- */
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -66,9 +57,6 @@ function esc(s) {
   }[c]));
 }
 
-/* ============================================================
-   6. PROFILE (reads from main app's public.profiles)
-   ============================================================ */
 async function loadProfile(userId) {
   const { data, error } = await supabase
     .from("profiles")
@@ -79,9 +67,6 @@ async function loadProfile(userId) {
   return data;
 }
 
-/* ============================================================
-   7. SESSION LIFECYCLE (no auth UI — gate if no session)
-   ============================================================ */
 async function enterApp(session) {
   state.user = session.user;
   state.profile = await loadProfile(state.user.id);
@@ -108,9 +93,6 @@ function showGate(reason) {
   showScreen("gate-screen");
 }
 
-/* ============================================================
-   8. FEED
-   ============================================================ */
 function resetFeed() {
   state.page = 0;
   state.hasMore = true;
@@ -128,15 +110,8 @@ function buildFeedQuery(from, to) {
       profiles!inner ( id, full_name ),
       talent_likes ( user_id )
     `)
-    .range(from, to);
-
-  if (state.sort === "latest") {
-    q = q.order("created_at", { ascending: false });
-  } else {
-    // "Most liked": per-page re-sort (Supabase can't ORDER BY related count
-    // via the JS SDK without a view/column). Accurate within each page.
-    q = q.order("created_at", { ascending: false });
-  }
+    .range(from, to)
+    .order("created_at", { ascending: false });
 
   if (state.category) q = q.eq("category", state.category);
 
@@ -242,9 +217,6 @@ function bindFeedControls() {
   $("#sort-select").addEventListener("change", e => { state.sort = e.target.value; resetFeed(); loadFeed(); });
 }
 
-/* ============================================================
-   9. LIKES
-   ============================================================ */
 async function toggleLike(btn, postId, currentCount, wasLiked) {
   if (!state.user) return;
   const countEl = btn.querySelector(".like-count");
@@ -268,9 +240,6 @@ async function toggleLike(btn, postId, currentCount, wasLiked) {
   btn.onclick = () => toggleLike(btn, postId, nextCount, nextLiked);
 }
 
-/* ============================================================
-   10. COMMENTS
-   ============================================================ */
 async function openComments(postId) {
   state.activeCommentPostId = postId;
   openModal("comments-modal");
@@ -328,9 +297,6 @@ function bindCommentForm() {
   });
 }
 
-/* ============================================================
-   11. CREATOR PROFILE
-   ============================================================ */
 async function openCreatorProfile(userId, displayName) {
   openModal("profile-modal");
   $("#profile-avatar").textContent = initials(displayName);
@@ -359,9 +325,6 @@ async function openCreatorProfile(userId, displayName) {
   cards.forEach(c => host.appendChild(c));
 }
 
-/* ============================================================
-   12. UPLOAD
-   ============================================================ */
 function bindUpload() {
   $("#btn-upload").addEventListener("click", () => {
     $("#upload-form").reset();
@@ -476,17 +439,11 @@ async function submitUpload(e) {
   resetFeed(); await loadFeed();
 }
 
-/* ============================================================
-   13. MISC
-   ============================================================ */
 function bindModalCloseButtons() {
   $$("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
   $$(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeModal(m.id); }));
 }
 
-/* ============================================================
-   14. BOOT — inherit session, gate if none
-   ============================================================ */
 async function boot() {
   if (!SUPABASE_URL.startsWith("http") || SUPABASE_ANON_KEY.length < 20) {
     alert("Supabase config missing. Edit talent.js CONFIG block.");
@@ -504,16 +461,18 @@ async function boot() {
     openCreatorProfile(b.dataset.creator, b.querySelector("span:last-child")?.textContent || "");
   });
 
-  // React to login/logout on the main app instantly
   supabase.auth.onAuthStateChange(async (event, session) => {
     if (event === "SIGNED_OUT" || !session) { showGate(); return; }
     if (!state.user || state.user.id !== session.user.id) await enterApp(session);
   });
 
-  // Initial session check
   const { data: { session } } = await supabase.auth.getSession();
   if (session) await enterApp(session);
   else showGate();
 }
 
-document.addEventListener("DOMContentLoaded", boot);
+if (!window.__nemorisTalentHub?.booted) {
+  if (!window.__nemorisTalentHub) window.__nemorisTalentHub = {};
+  window.__nemorisTalentHub.booted = true;
+  document.addEventListener("DOMContentLoaded", boot);
+}
