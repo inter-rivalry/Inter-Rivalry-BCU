@@ -8,8 +8,8 @@
    ============================================================ */
 
 /* -------- 1. CONFIG -------- */
-const SUPABASE_URL      = "YOUR_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL      = "https://qfkxvflyzucvkeyucbzn.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Se88Rw_onDUYfnMHxogs2g_q6WGY_3T";
 
 /* -------- 2. CONSTANTS -------- */
 const MAX_BYTES         = 50 * 1024 * 1024;
