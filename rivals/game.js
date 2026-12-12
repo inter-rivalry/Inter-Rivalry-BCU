@@ -341,66 +341,68 @@ loader.load('rivals-soldier-blue.glb', (gltf) => {
   console.error("❌ Failed to load character.glb. Using block fallback.", error);
 });
 
-function addThirdPersonTeamGear(group, color) {
-  // Visible team armour + a compact rifle for every non-local character.
-  // These are attached to the character root, so they follow its movement/yaw.
-  const accent = new THREE.MeshStandardMaterial({
-    color, emissive: color, emissiveIntensity: 0.32,
-    metalness: 0.48, roughness: 0.34
+function attachThirdPersonEquipment(model, color) {
+  const teamMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color), emissive: new THREE.Color(color),
+    emissiveIntensity: 0.22, metalness: 0.38, roughness: 0.42
   });
-  const dark = new THREE.MeshStandardMaterial({
-    color: 0x101722, metalness: 0.72, roughness: 0.36
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x151d29, metalness: 0.68, roughness: 0.38
   });
-  const glow = new THREE.MeshBasicMaterial({ color });
+  const bones = {};
+  model.traverse(node => {
+    if (node.isBone && node.name) bones[node.name.toLowerCase()] = node;
+  });
 
-  const plate = (name, size, pos, material, rot = null) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-    mesh.name = name;
-    mesh.position.set(...pos);
-    if (rot) mesh.rotation.set(...rot);
-    group.add(mesh);
-    return mesh;
-  };
+  // Team markers are parented to the actual shoulder bones, not floating
+  // at guessed world coordinates. They inherit the character's animation.
+  for (const side of ['left', 'right']) {
+    const shoulder = bones[`${side}shoulder`];
+    if (!shoulder) continue;
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), teamMat);
+    marker.name = `RIVALS_${side.toUpperCase()}_TEAM_MARKER`;
+    marker.scale.set(5.2, 3.2, 4.0);
+    marker.position.set(0, 0, 0);
+    shoulder.add(marker);
+  }
 
-  // Chest/shoulder accents remain visible even when the GLB uses one
-  // combined mesh/material that cannot be recoloured by semantic name.
-  plate("team-chest-armour", [0.48, 0.28, 0.075], [0, 1.18, -0.255], accent);
-  plate("team-chest-stripe", [0.34, 0.045, 0.018], [0, 1.18, -0.299], glow);
-  plate("team-left-shoulder", [0.20, 0.14, 0.22], [-0.34, 1.38, -0.015], accent, [0, 0, -0.18]);
-  plate("team-right-shoulder", [0.20, 0.14, 0.22], [0.34, 1.38, -0.015], accent, [0, 0, 0.18]);
+  const hand = bones.righthand;
+  if (!hand) {
+    console.warn('[RIVALS] RightHand bone not found; third-person weapon skipped.');
+    return;
+  }
 
-  // Stylised third-person rifle, positioned across the character's front.
+  // GLB bone translations are authored in centimetres beneath a 0.01
+  // armature scale, so weapon dimensions here are also in centimetres.
   const rifle = new THREE.Group();
-  rifle.name = "RIVALS_THIRD_PERSON_RIFLE";
-  rifle.position.set(0.34, 1.02, -0.27);
-  rifle.rotation.x = -0.06;
-  group.add(rifle);
+  rifle.name = 'RIVALS_THIRD_PERSON_RIFLE';
+  rifle.position.set(0, 0, 0);
+  rifle.rotation.set(0, Math.PI / 2, 0);
+  hand.add(rifle);
 
-  const gunPart = (name, geometry, material, pos, rot = null) => {
+  const part = (name, geometry, material, position, rotation = null) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
-    mesh.position.set(...pos);
-    if (rot) mesh.rotation.set(...rot);
+    mesh.position.set(position[0], position[1], position[2]);
+    if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
     rifle.add(mesh);
     return mesh;
   };
-  gunPart("rifle-receiver", new THREE.BoxGeometry(0.13, 0.14, 0.43), dark, [0, 0, 0]);
-  gunPart("rifle-upper-rail", new THREE.BoxGeometry(0.105, 0.035, 0.34), accent, [0, 0.085, -0.015]);
-  gunPart("rifle-barrel", new THREE.CylinderGeometry(0.027, 0.027, 0.38, 8), dark, [0, 0.005, -0.39], [Math.PI / 2, 0, 0]);
-  gunPart("rifle-muzzle", new THREE.CylinderGeometry(0.045, 0.045, 0.075, 8), accent, [0, 0.005, -0.59], [Math.PI / 2, 0, 0]);
-  gunPart("rifle-stock", new THREE.BoxGeometry(0.105, 0.12, 0.22), dark, [0, -0.015, 0.29]);
-  gunPart("rifle-grip", new THREE.BoxGeometry(0.075, 0.18, 0.085), dark, [0, -0.13, 0.08], [-0.18, 0, 0]);
-  gunPart("rifle-magazine", new THREE.BoxGeometry(0.085, 0.20, 0.12), dark, [0, -0.16, -0.04], [-0.12, 0, 0]);
-  gunPart("rifle-sight", new THREE.BoxGeometry(0.075, 0.075, 0.10), accent, [0, 0.15, -0.08]);
-  rifle.userData.teamAccent = accent;
-  group.userData.thirdPersonRifle = rifle;
+  // Rifle runs along its local -Z axis, from stock (+Z) to muzzle (-Z).
+  part('rifle-receiver', new THREE.BoxGeometry(7, 7, 30), darkMat, [0, 0, -2]);
+  part('rifle-top-rail', new THREE.BoxGeometry(5, 2, 25), teamMat, [0, 4.4, -3]);
+  part('rifle-barrel', new THREE.CylinderGeometry(1.35, 1.35, 17, 8), darkMat, [0, 0, -25], [Math.PI / 2, 0, 0]);
+  part('rifle-muzzle', new THREE.CylinderGeometry(2, 2, 4, 8), teamMat, [0, 0, -35], [Math.PI / 2, 0, 0]);
+  part('rifle-stock', new THREE.BoxGeometry(6, 6, 13), darkMat, [0, 0, 18]);
+  part('rifle-grip', new THREE.BoxGeometry(4, 9, 5), darkMat, [0, -7, 5], [-0.18, 0, 0]);
+  part('rifle-magazine', new THREE.BoxGeometry(4.5, 10, 6), darkMat, [0, -7, -5], [-0.12, 0, 0]);
+  part('rifle-sight', new THREE.BoxGeometry(3.5, 3.5, 4), teamMat, [0, 5.5, -8]);
 }
 
 function buildHumanoid(color) {
   const g = new THREE.Group();
   const teamColor = new THREE.Color(color);
   const hitParts = [];
-  addThirdPersonTeamGear(g, color);
 
   if (!modelLoaded || !modelBase) {
     // Stable fallback: team colors stay visible even on slower devices where the GLB
@@ -416,18 +418,21 @@ function buildHumanoid(color) {
 
   const model = SkeletonUtils.clone(modelBase);
 
+  // The supplied GLB already contains a 0.01 armature scale. Measure its
+  // evaluated world bounds, then apply one uniform correction to reach 1.8 m.
+  model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  
   const targetHeight = 1.8;
-  const scaleFactor = targetHeight / size.y;
-  model.scale.setScalar(scaleFactor);
-
-  model.position.y = -(box.min.y * scaleFactor);
-  model.position.x = -(center.x * scaleFactor);
-  model.position.z = -(center.z * scaleFactor);
-  model.rotation.y = Math.PI; 
+  const safeHeight = Math.max(size.y, 0.0001);
+  const scaleFactor = targetHeight / safeHeight;
+  model.scale.multiplyScalar(scaleFactor);
+  model.position.x -= center.x * scaleFactor;
+  model.position.y -= box.min.y * scaleFactor;
+  model.position.z -= center.z * scaleFactor;
+  model.updateMatrixWorld(true);
+  model.rotation.y = Math.PI;
 
   // Team colour is restricted to clothing materials. Keep skin/face peach,
   // hair black, and preserve any material that cannot be identified safely.
@@ -456,6 +461,7 @@ function buildHumanoid(color) {
   });
 
   g.add(model);
+  attachThirdPersonEquipment(model, color);
 
   const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
   const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), hitboxMat);
