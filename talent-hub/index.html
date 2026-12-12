@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070a12">
+  <title>NEMORIS — Talent Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="talent.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="talent.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <a class="wordmark" href="#" aria-label="NEMORIS Talent Hub">NEMORIS <span>/ TALENT HUB</span></a>
+    <div class="header-actions">
+      <span id="session-label" class="session-label">MEMBERS ONLY</span>
+      <button id="auth-open" class="btn btn-outline">SIGN IN</button>
+      <button id="signout-btn" class="btn btn-outline hidden">SIGN OUT</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="eyebrow"><span class="pulse"></span> THE TALENT NETWORK</div>
+      <h1>SHOW WHAT YOU CAN DO.<br><span>LET YOUR TALENT SPEAK.</span></h1>
+      <p>A shared space for NEMORIS members to showcase creativity, skills and ability.</p>
+      <div class="hero-actions">
+        <button id="create-open" class="btn btn-primary" disabled>＋ SHARE YOUR TALENT</button>
+        <span class="hero-note">ACCESS RESTRICTED TO REGISTERED MEMBERS</span>
+      </div>
+    </section>
+
+    <section id="auth-gate" class="gate">
+      <div class="gate-mark">N</div>
+      <div>
+        <h2>MEMBER ACCESS REQUIRED</h2>
+        <p>Sign in or create an account to view talent posts and media.</p>
+      </div>
+      <button id="gate-signin" class="btn btn-primary">SIGN IN / JOIN</button>
+    </section>
+
+    <section id="hub-content" class="hub hidden">
+      <div class="section-head">
+        <div><div class="eyebrow">DISCOVER</div><h2>THE SHOWCASE</h2></div>
+        <div class="feed-tools">
+          <input id="search-input" class="search" type="search" placeholder="Search talent..." aria-label="Search talent">
+          <select id="sort-select" class="select" aria-label="Sort posts">
+            <option value="latest">LATEST</option><option value="popular">MOST LIKED</option>
+          </select>
+        </div>
+      </div>
+      <div id="category-list" class="category-list">
+        <button class="chip active" data-category="all">ALL TALENT</button>
+        <button class="chip" data-category="Art & Creativity">ART</button>
+        <button class="chip" data-category="Music & Singing">MUSIC</button>
+        <button class="chip" data-category="Dance">DANCE</button>
+        <button class="chip" data-category="Sports">SPORTS</button>
+        <button class="chip" data-category="Martial Arts">MARTIAL ARTS</button>
+        <button class="chip" data-category="Gaming">GAMING</button>
+        <button class="chip" data-category="Technology">TECH</button>
+        <button class="chip" data-category="Video Editing">VIDEO EDITING</button>
+        <button class="chip" data-category="Photography">PHOTO</button>
+        <button class="chip" data-category="Other">OTHER</button>
+      </div>
+      <div id="status-line" class="status-line">Loading showcase…</div>
+      <div id="feed" class="feed"></div>
+      <button id="load-more" class="btn btn-outline load-more hidden">LOAD MORE</button>
+    </section>
+  </main>
+
+  <footer><span>NEMORIS TALENT HUB</span><span>ONE PLATFORM. EVERY TALENT.</span></footer>
+
+  <dialog id="auth-dialog" class="modal">
+    <form method="dialog" class="modal-close-row"><button class="icon-close" aria-label="Close">×</button></form>
+    <div class="eyebrow">MEMBER ACCESS</div><h2 id="auth-title">SIGN IN</h2>
+    <form id="auth-form" class="form-stack">
+      <label id="name-wrap" class="hidden">DISPLAY NAME<input id="display-name" maxlength="40" autocomplete="nickname" placeholder="Your name"></label>
+      <label>EMAIL<input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>PASSWORD<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
+      <button id="auth-submit" class="btn btn-primary" type="submit">SIGN IN</button>
+    </form>
+    <p id="auth-message" class="form-message" role="status"></p>
+    <button id="auth-switch" class="text-button">NEW HERE? CREATE AN ACCOUNT</button>
+  </dialog>
+
+  <dialog id="post-dialog" class="modal modal-wide">
+    <form method="dialog" class="modal-close-row"><button class="icon-close" aria-label="Close">×</button></form>
+    <div class="eyebrow">YOUR MOMENT</div><h2>SHARE YOUR TALENT</h2>
+    <form id="post-form" class="form-stack">
+      <label>POST TITLE<input id="post-title" maxlength="90" required placeholder="Give your talent a title"></label>
+      <label>DESCRIPTION <span class="muted">(OPTIONAL · 500 CHARACTERS)</span><textarea id="post-caption" maxlength="500" rows="3" placeholder="Tell members a little about it…"></textarea></label>
+      <label>CATEGORY<select id="post-category" required>
+        <option>Art & Creativity</option><option>Music & Singing</option><option>Dance</option><option>Sports</option><option>Martial Arts</option><option>Gaming</option><option>Technology</option><option>Video Editing</option><option>Photography</option><option>Other</option>
+      </select></label>
+      <label>MEDIA <span class="muted">(ONE IMAGE OR VIDEO · MAX 50 MB · VIDEO UP TO 30 SEC)</span>
+        <input id="post-file" type="file" required accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+      </label>
+      <div id="media-preview" class="media-preview">MEDIA PREVIEW</div>
+      <div id="upload-progress" class="progress-wrap hidden"><div id="progress-bar"></div></div>
+      <button id="publish-btn" class="btn btn-primary" type="submit">PUBLISH POST</button>
+    </form>
+    <p id="post-message" class="form-message" role="status"></p>
+  </dialog>
+
+  <dialog id="comments-dialog" class="modal modal-wide">
+    <form method="dialog" class="modal-close-row"><button class="icon-close" aria-label="Close">×</button></form>
+    <div class="eyebrow">COMMUNITY RESPONSE</div><h2>COMMENTS</h2>
+    <div id="comments-list" class="comments-list"></div>
+    <form id="comment-form" class="comment-form">
+      <input id="comment-input" maxlength="500" required placeholder="Write a comment…">
+      <button class="btn btn-primary" type="submit">SEND</button>
+    </form>
+    <p id="comment-message" class="form-message"></p>
+  </dialog>
+
+  <dialog id="profile-dialog" class="modal">
+    <form method="dialog" class="modal-close-row"><button class="icon-close" aria-label="Close">×</button></form>
+    <div class="eyebrow">CREATOR PROFILE</div><h2 id="profile-name">CREATOR</h2>
+    <p id="profile-count" class="muted"></p>
+    <div id="profile-posts" class="profile-posts"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
