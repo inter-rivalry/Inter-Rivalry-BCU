@@ -11,7 +11,6 @@
   let mainData = DungeonSave.readMain();
   let save = DungeonSave.readDungeon();
 
-  // Reset health if below 0
   if (mainData.inventory.health <= 0) {
     mainData.inventory.health = 100;
     DungeonSave.writeMain(mainData);
@@ -53,7 +52,6 @@
   function spawnEnemies() {
     enemies = [];
     if (floor.id === 2) {
-      // Spawn 8 slimes
       for(let i=0; i<8; i++) {
         let ex, ey;
         let attempts = 0;
@@ -61,10 +59,24 @@
           ex = Math.floor(Math.random() * (floor.map[0].length - 4)) + 2;
           ey = Math.floor(Math.random() * (floor.map.length - 4)) + 2;
           attempts++;
-        } while ((floor.map[ey][ex] === "#" || Math.abs(ex - player.x) < 4 || Math.abs(ey - player.y) < 4) && attempts < 100);
+        } while ((floor.map[ey][ex] === "#" || floor.map[ey][ex] === "~" || Math.abs(ex - player.x) < 3 || Math.abs(ey - player.y) < 3) && attempts < 200);
         
-        if (floor.map[ey][ex] !== "#") {
+        if (floor.map[ey][ex] !== "#" && floor.map[ey][ex] !== "~") {
           enemies.push({ x: ex, y: ey, hp: 3, maxHp: 3, type: "slime" });
+        }
+      }
+    } else if (floor.id === 3) {
+      for(let i=0; i<10; i++) {
+        let ex, ey;
+        let attempts = 0;
+        do {
+          ex = Math.floor(Math.random() * (floor.map[0].length - 4)) + 2;
+          ey = Math.floor(Math.random() * (floor.map.length - 4)) + 2;
+          attempts++;
+        } while ((floor.map[ey][ex] === "#" || floor.map[ey][ex] === "~" || Math.abs(ex - player.x) < 3 || Math.abs(ey - player.y) < 3) && attempts < 200);
+        
+        if (floor.map[ey][ex] !== "#" && floor.map[ey][ex] !== "~") {
+          enemies.push({ x: ex, y: ey, hp: 2, maxHp: 2, type: "water_slime" });
         }
       }
     }
@@ -76,42 +88,43 @@
     lastEnemyMove = performance.now();
 
     enemies.forEach(e => {
-      // Move towards player
-      if (Math.abs(e.x - player.x) > Math.abs(e.y - player.y)) {
+      const distX = Math.abs(e.x - player.x);
+      const distY = Math.abs(e.y - player.y);
+
+      if (distX + distY === 1) {
+        mainData.inventory.health -= 10;
+        DungeonSave.writeMain(mainData);
+        showToast("Slime attacked! -10 HP");
+        updateHud();
+        
+        let kx = player.x + (player.x > e.x ? 1 : -1);
+        let ky = player.y + (player.y > e.y ? 1 : -1);
+        if (floor.map[ky][kx] !== "#" && floor.map[ky][kx] !== "~") { 
+          player.x = kx; 
+          player.y = ky; 
+        }
+        return;
+      }
+
+      if (distX > distY) {
         if (e.x < player.x && floor.map[e.y][e.x+1] !== "#") e.x++;
         else if (e.x > player.x && floor.map[e.y][e.x-1] !== "#") e.x--;
       } else {
         if (e.y < player.y && floor.map[e.y+1][e.x] !== "#") e.y++;
         else if (e.y > player.y && floor.map[e.y-1][e.x] !== "#") e.y--;
       }
-
-      // Check if slime landed on player
-      if (e.x === player.x && e.y === player.y) {
-        mainData.inventory.health -= 10;
-        DungeonSave.writeMain(mainData);
-        showToast("Slime attacked! -10 HP");
-        updateHud();
-        
-        // Bounce player back
-        let kx = player.x + (player.x > e.x ? 1 : -1);
-        let ky = player.y + (player.y > e.y ? 1 : -1);
-        if (floor.map[ky][kx] !== "#") { 
-          player.x = kx; 
-          player.y = ky; 
-        }
-      }
     });
   }
 
   // --- SOUND ---
-  const popSound = new Audio("../pop.mp3"); // Assuming pop.mp3 is in the main folder
+  const popSound = new Audio("../pop.mp3");
   popSound.volume = 0.5;
 
   // --- IMAGES ---
   const chestImage = new Image(); chestImage.src = "images/chest.png";
   const stairsImage = new Image(); stairsImage.src = "images/steps.png";
   const diamondImage = new Image(); diamondImage.src = "images/diamond.png";
-  const slimeImage = new Image(); slimeImage.src = "images/slime.png"; // Your custom slime image
+  const slimeImage = new Image(); slimeImage.src = "images/slime.png";
 
   let sprite = new Image();
   let walkSprites = [];
@@ -210,6 +223,17 @@
       tileDiamond(p, halfW, halfH, palette.water || "#477e91", "rgba(190,240,255,.22)");
     } else if (type === "=") {
       tileDiamond(p, halfW, halfH, "#92734e", "#c8a878");
+    } else if (type === "^") {
+      // Spike Trap visual
+      tileDiamond(p, halfW, halfH, "#555", "#333");
+      ctx.fillStyle = "#ccc";
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(p.x + i*10, p.y - 5);
+        ctx.lineTo(p.x + i*10 + 5, p.y + 10);
+        ctx.lineTo(p.x + i*10 - 5, p.y + 10);
+        ctx.fill();
+      }
     }
   }
 
@@ -347,18 +371,17 @@
       ctx.save();
       ctx.translate(p.x, p.y);
       
-      if (slimeImage.complete && slimeImage.naturalWidth) {
+      if (slimeImage.complete && slimeImage.naturalWidth > 0) {
         const w = 100, h = 100; 
         ctx.drawImage(slimeImage, -w/2, -h + 20, w, h);
       } else {
-        ctx.fillStyle = "#9b59b6";
+        ctx.fillStyle = e.type === "water_slime" ? "#3498db" : "#9b59b6";
         ctx.beginPath(); ctx.ellipse(0, 10, 30, 20, 0, Math.PI, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = e.type === "water_slime" ? "#2980b9" : "#8e44ad"; ctx.lineWidth = 2; ctx.stroke();
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-8, -2, 5, 0, Math.PI*2); ctx.arc(8, -2, 5, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(-8, -2, 2, 0, Math.PI*2); ctx.arc(8, -2, 2, 0, Math.PI*2); ctx.fill();
       }
       
-      // HP Bar
       ctx.fillStyle = "#e74c3c"; ctx.fillRect(-20, -30, 40, 6);
       ctx.fillStyle = "#2ecc71"; ctx.fillRect(-20, -30, 40 * (e.hp / e.maxHp), 6);
       
@@ -440,6 +463,7 @@
     }
 
     drawEnemies();
+    updateEnemies(); 
     drawDecor();
     const v = ctx.createRadialGradient(s.w / 2, s.h / 2, Math.min(s.w, s.h) * .2, s.w / 2, s.h / 2, Math.max(s.w, s.h) * .72);
     v.addColorStop(0, "#00000000");
@@ -528,6 +552,18 @@
         showToast("Defeat all monsters first!");
         return;
       }
+      // Check if both switches are pressed on Floor 3
+      if (floor.id === 3) {
+        const neededSwitches = 2;
+        const pressed = floor.switches.filter(([x, y], i) => 
+          save.activatedSwitches.includes(`${floor.id}:${i}`)
+        ).length;
+        if (pressed < neededSwitches) {
+          showToast("You must press both switches first!");
+          return;
+        }
+      }
+      
       const completedId = floor.id;
       if (!save.completedFloors.includes(completedId)) save.completedFloors.push(completedId);
       if (completedId < floors.length) {
@@ -604,6 +640,33 @@
 
     const tile = tileAt(nx, ny);
 
+    // Water damage
+    if (tile === "~") {
+      player.x = floor.start[0];
+      player.y = floor.start[1];
+      mainData.inventory.health -= 20;
+      DungeonSave.writeMain(mainData);
+      showToast("You fell in the water! -20 HP");
+      updateHud();
+      return;
+    }
+
+    // Spike damage
+    if (tile === "^") {
+      mainData.inventory.health -= 15;
+      DungeonSave.writeMain(mainData);
+      showToast("Ouch! Spikes! -15 HP");
+      updateHud();
+      // Bounce back
+      let kx = player.x - dx;
+      let ky = player.y - dy;
+      if (floor.map[ky][kx] !== "#" && floor.map[ky][kx] !== "~") { 
+        player.x = kx; 
+        player.y = ky; 
+      }
+      return;
+    }
+
     if (tile === "O") {
       floor.map[ny] = floor.map[ny].substring(0, nx) + "." + floor.map[ny].substring(nx + 1);
       showToast("Secret passage discovered!");
@@ -616,7 +679,6 @@
       return;
     }
 
-    // ATTACK SLIME BY WALKING INTO IT
     const enemy = enemies.find(e => e.x === nx && e.y === ny);
     if (enemy) {
       enemy.hp -= 1;
@@ -627,7 +689,6 @@
         showToast("Slime defeated! +2 crystals");
         updateHud();
       }
-      // Don't move into the slime's tile, just attack it
       return;
     }
 
